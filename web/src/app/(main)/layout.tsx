@@ -30,7 +30,8 @@ export default async function MainLayout({ children }: LayoutProps<"/">) {
     <ToastProvider>
       <TimezoneSync serverTimezone={timezone} />
       <RecordProvider profileId={profile.id} today={today}>
-        <div className="relative z-[1] flex min-h-dvh w-full overflow-x-clip">
+        {/* app-shell：globals.css 依此設定 scroll-padding，焦點不會被固定的頁首／底部導覽蓋住 */}
+        <div className="app-shell relative z-[1] flex min-h-dvh w-full overflow-x-clip">
           <aside className="sticky top-0 z-40 hidden h-dvh w-64 flex-none flex-col gap-10 px-6 py-8 lg:flex">
             <Link href="/dashboard" className="px-4" aria-label="Luné 首頁">
               <BrandLockup size={30} idPrefix="side" />

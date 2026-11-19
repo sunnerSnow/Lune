@@ -51,10 +51,11 @@ export function Group({ legend, children }: { legend: string; children: ReactNod
   );
 }
 
+/** 整張表單的錯誤（不屬於單一欄位）：放在面板底部動作列、主要按鈕上方 */
 export function FormError({ error }: { error: ActionError | null }) {
   if (!error || error.issues?.length) return null;
   return (
-    <p role="alert" className="field-error mt-4">
+    <p role="alert" className="field-error mt-0">
       <Icon name="info" size={14} />
       {error.message}
     </p>

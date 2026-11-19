@@ -109,9 +109,28 @@ export function PeriodSheet({
 
   const showStart = mode.kind !== "end";
   const showEnd = mode.kind !== "start";
+  const dirty = start !== initial.start || end !== initial.end || notes !== initial.notes;
 
   return (
-    <Sheet open={open} onClose={onClose} title={TITLES[mode.kind]}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={TITLES[mode.kind]}
+      dirty={dirty}
+      footer={
+        <div className="flex flex-col items-center gap-3">
+          <FormError error={error} />
+          <button
+            type="button"
+            onClick={submit}
+            disabled={pending || (showStart && !start) || (mode.kind === "end" && !end)}
+            className="oval h-16 w-48 text-base"
+          >
+            {pending ? "儲存中…" : mode.kind === "start" ? "開始" : mode.kind === "end" ? "結束" : "儲存"}
+          </button>
+        </div>
+      }
+    >
       {mode.kind === "end" && (
         <p className="mt-1 text-sm tracking-wider">
           這次經期從 <span className="font-en">{formatDate(mode.period.startDate)}</span> 開始
@@ -181,18 +200,9 @@ export function PeriodSheet({
         </Field>
       )}
 
-      <FormError error={error} />
-
-      <div className="mt-6 flex flex-col items-center gap-3">
-        <button
-          type="button"
-          onClick={submit}
-          disabled={pending || (showStart && !start) || (mode.kind === "end" && !end)}
-          className="oval h-16 w-48 text-base"
-        >
-          {pending ? "儲存中…" : mode.kind === "start" ? "開始" : mode.kind === "end" ? "結束" : "儲存"}
-        </button>
-        {mode.kind === "edit" && (
+      {/* 刪除留在內容最下面，跟底部的主要按鈕分開 */}
+      {mode.kind === "edit" && (
+        <div className="mt-6 flex justify-center">
           <ConfirmDelete
             label="刪除這次經期"
             confirming={confirming}
@@ -201,8 +211,8 @@ export function PeriodSheet({
             onCancel={() => setConfirming(false)}
             onConfirm={remove}
           />
-        )}
-      </div>
+        </div>
+      )}
     </Sheet>
   );
 }

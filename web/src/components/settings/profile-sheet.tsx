@@ -15,11 +15,24 @@ import { AVATAR_COLORS, type AvatarColor, type Profile } from "@/lib/types";
 export function ProfileSheet({ open, onClose, profile }: { open: boolean; onClose: () => void; profile?: Profile }) {
   const router = useRouter();
   const toast = useToast();
-  const [name, setName] = useState(profile?.displayName ?? "");
-  const [color, setColor] = useState<AvatarColor>(profile?.avatarColor ?? "rose");
-  const [cycle, setCycle] = useState(profile?.defaultCycleLength?.toString() ?? "");
-  const [period, setPeriod] = useState(profile?.defaultPeriodLength?.toString() ?? "");
-  const [prediction, setPrediction] = useState(profile?.predictionEnabled ?? true);
+  const initial = {
+    name: profile?.displayName ?? "",
+    color: profile?.avatarColor ?? "rose",
+    cycle: profile?.defaultCycleLength?.toString() ?? "",
+    period: profile?.defaultPeriodLength?.toString() ?? "",
+    prediction: profile?.predictionEnabled ?? true,
+  };
+  const [name, setName] = useState(initial.name);
+  const [color, setColor] = useState<AvatarColor>(initial.color);
+  const [cycle, setCycle] = useState(initial.cycle);
+  const [period, setPeriod] = useState(initial.period);
+  const [prediction, setPrediction] = useState(initial.prediction);
+  const dirty =
+    name !== initial.name ||
+    color !== initial.color ||
+    cycle !== initial.cycle ||
+    period !== initial.period ||
+    prediction !== initial.prediction;
   const [error, setError] = useState<ActionError | null>(null);
   const [pending, startTransition] = useTransition();
   const errors = fieldErrors(error);
@@ -48,7 +61,29 @@ export function ProfileSheet({ open, onClose, profile }: { open: boolean; onClos
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={profile ? "編輯 Profile" : "新增 Profile"}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={profile ? "編輯 Profile" : "新增 Profile"}
+      dirty={dirty}
+      footer={
+        <div className="flex flex-col items-center gap-3">
+          <FormError error={error} />
+          <button type="button" onClick={submit} disabled={pending} className="oval h-16 w-48 text-base">
+            {pending ? (
+              "儲存中…"
+            ) : profile ? (
+              "儲存"
+            ) : (
+              <>
+                <Icon name="plus" />
+                新增
+              </>
+            )}
+          </button>
+        </div>
+      }
+    >
       <Field label="顯示名稱" error={errors.displayName}>
         {({ id, describedBy, invalid }) => (
           <input
@@ -142,19 +177,6 @@ export function ProfileSheet({ open, onClose, profile }: { open: boolean; onClos
           />
         </span>
       </button>
-
-      <FormError error={error} />
-
-      <div className="mt-6 flex justify-center">
-        <button type="button" onClick={submit} disabled={pending} className="oval h-16 w-48 text-base">
-          {pending ? "儲存中…" : profile ? "儲存" : (
-            <>
-              <Icon name="plus" />
-              新增
-            </>
-          )}
-        </button>
-      </div>
     </Sheet>
   );
 }

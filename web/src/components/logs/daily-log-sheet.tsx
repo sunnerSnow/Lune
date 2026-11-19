@@ -116,9 +116,30 @@ export function DailyLogSheet({
   const errors = fieldErrors(error);
   const busy = pending || loading;
   const title = date === today ? "記錄今天" : existing ? "編輯紀錄" : "補登紀錄";
+  // 跟這天已存的內容（沒有紀錄＝全空）比；只換日期不算修改，換日期會載入那天的紀錄
+  const savedSymptoms = existing?.symptoms ?? [];
+  const dirty =
+    flow !== (existing?.flow ?? null) ||
+    mood !== (existing?.mood ?? null) ||
+    notes !== (existing?.notes ?? "") ||
+    symptoms.length !== savedSymptoms.length ||
+    symptoms.some((s) => !savedSymptoms.includes(s));
 
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      dirty={dirty}
+      footer={
+        <div className="flex flex-col items-center gap-3">
+          <FormError error={error} />
+          <button type="button" onClick={save} disabled={busy} className="oval h-16 w-48 text-base">
+            {pending ? "儲存中…" : "儲存"}
+          </button>
+        </div>
+      }
+    >
       <Field label="日期" error={errors.date}>
         {({ id, describedBy, invalid }) => (
           <input
@@ -213,13 +234,9 @@ export function DailyLogSheet({
         )}
       </Field>
 
-      <FormError error={error} />
-
-      <div className="mt-6 flex flex-col items-center gap-3">
-        <button type="button" onClick={save} disabled={busy} className="oval h-16 w-48 text-base">
-          {pending ? "儲存中…" : "儲存"}
-        </button>
-        {existing && (
+      {/* 刪除留在內容最下面，跟底部的「儲存」分開 */}
+      {existing && (
+        <div className="mt-6 flex justify-center">
           <ConfirmDelete
             label="刪除這天的紀錄"
             confirming={confirming}
@@ -228,8 +245,8 @@ export function DailyLogSheet({
             onCancel={() => setConfirming(false)}
             onConfirm={remove}
           />
-        )}
-      </div>
+        </div>
+      )}
     </Sheet>
   );
 }

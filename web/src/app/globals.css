@@ -36,6 +36,9 @@
   --ease-soft: cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
+/* 矮螢幕（iPhone SE、帶網址列的小 Android）：首頁主視覺收緊，讓快速紀錄留在第一屏 */
+@custom-variant short (@media (max-height: 760px));
+
 /* 顆粒雜訊（SVG feTurbulence），疊在整個畫面上 */
 :root {
   /*
@@ -48,6 +51,19 @@
 
 html {
   background: var(--color-sky);
+}
+
+/*
+ * 登入後的頁面：固定的頁首與手機底部導覽不能蓋住鍵盤焦點（WCAG 2.4.11）。
+ * 用 Tab 移動焦點時，瀏覽器捲動會讓出這兩塊的高度（數字跟著 (main)/layout.tsx 的頁首與 nav.tsx 的底部導覽）。
+ */
+html:has(.app-shell) {
+  scroll-padding-top: calc(64px + max(0.5rem, env(safe-area-inset-top)) + 0.5rem);
+}
+@media (width < 64rem) {
+  html:has(.app-shell) {
+    scroll-padding-bottom: calc(4rem + max(1rem, env(safe-area-inset-bottom)) + 0.75rem);
+  }
 }
 
 body {
