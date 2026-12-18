@@ -155,7 +155,7 @@ export function ProfileSheet({ open, onClose, profile }: { open: boolean; onClos
       </div>
       <p className="mt-2 text-xs leading-relaxed tracking-wide text-ink-soft">
         有填預設週期，預測就直接用它算出下次開始的日期。沒填的話，累積 2 個以上完整週期後用你的實際平均，之前先以 30
-        天估算，並顯示可能開始的區間。有填預設經期，按「開始生理期」或補登沒填結束日時會自動算好結束日；改了天數，還沒到的預計結束日會跟著重算。
+        天估算，並顯示可能開始的區間。有填預設經期，按「開始生理期」或補登沒填結束日時會自動算好結束日；改了天數，還沒到、而且你沒手動調整過的預計結束日會跟著重算。
       </p>
 
       <button

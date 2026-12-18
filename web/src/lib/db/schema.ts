@@ -32,6 +32,8 @@ export const periods = lune.table("periods", {
   profileId: uuid("profile_id").notNull(),
   startDate: date("start_date", { mode: "string" }).notNull(),
   endDate: date("end_date", { mode: "string" }),
+  /** 結束日是系統依預設經期天數自動算的（使用者沒有自己填或改過） */
+  endDateAuto: boolean("end_date_auto").notNull().default(false),
   notes: text("notes"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),

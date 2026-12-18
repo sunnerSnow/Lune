@@ -99,8 +99,9 @@ export async function createProfile(db: Db, userId: string, input: unknown): Pro
 }
 
 /**
- * today（使用者的今天）：有傳而且預設經期天數改了，還沒到的預計結束日會依新的天數重算
- * （只有結束日在未來的那一筆；已經結束的紀錄不動）。
+ * today（使用者的今天）：有傳而且預設經期天數改了，還沒到的預計結束日會依新的天數重算。
+ * 只動「系統自動算的、結束日還在未來」的那一筆（實際上最多一筆：它一定是最新的經期）；
+ * 已經結束的、使用者手動調整過結束日的、封存中 Profile 的紀錄都不動。
  */
 export async function updateProfile(
   db: Db,
@@ -128,11 +129,23 @@ export async function updateProfile(
       .where(and(eq(profiles.id, current.id), eq(profiles.userId, userId)))
       .returning();
     const days = v.defaultPeriodLength;
-    if (today !== undefined && typeof days === "number" && days !== current.defaultPeriodLength) {
+    if (
+      today !== undefined &&
+      typeof days === "number" &&
+      days !== current.defaultPeriodLength &&
+      current.archivedAt === null
+    ) {
       const planned = await tx
         .select()
         .from(periods)
-        .where(and(eq(periods.userId, userId), eq(periods.profileId, current.id), gt(periods.endDate, today)));
+        .where(
+          and(
+            eq(periods.userId, userId),
+            eq(periods.profileId, current.id),
+            eq(periods.endDateAuto, true),
+            gt(periods.endDate, today),
+          ),
+        );
       for (const p of planned) {
         await tx
           .update(periods)

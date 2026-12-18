@@ -107,7 +107,7 @@ describe("經期", () => {
     // 預計結束日之前不能再開始一筆
     await rejectsWith(startPeriod(db, a.userId, a.profileId, { startDate: today }, today), "period_conflict");
 
-    // 預計結束日（還沒到）可以保留，也可以延後或提早；長度上限照舊
+    // 只改備註、結束日沒動：仍算自動算的結束日
     const edited = await updatePeriod(
       db,
       a.userId,
@@ -116,6 +116,20 @@ describe("經期", () => {
       today,
     );
     expect(edited).toMatchObject({ endDate: addDays(today, 4), notes: "備註" });
+
+    // 改預設經期天數：自動算的、還沒到的結束日跟著重算；封存中的 Profile 不重算
+    const endOf = async () => (await listPeriods(db, a.userId, a.profileId))[0].endDate;
+    await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 7 }, today);
+    expect(await endOf()).toBe(addDays(today, 6));
+    await createProfile(db, a.userId, { displayName: "另一個" });
+    await setProfileArchived(db, a.userId, a.profileId, true);
+    await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 9 }, today);
+    expect(await endOf()).toBe(addDays(today, 6));
+    await setProfileArchived(db, a.userId, a.profileId, false);
+    await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 5 }, today);
+    expect(await endOf()).toBe(addDays(today, 4));
+
+    // 預計結束日（還沒到）可以延後或提早；長度上限照舊
     expect(
       await updatePeriod(db, a.userId, started.id, { startDate: today, endDate: addDays(today, 6) }, today),
     ).toMatchObject({ endDate: addDays(today, 6) });
@@ -127,11 +141,9 @@ describe("經期", () => {
       "validation_failed",
     );
 
-    // 改預設經期天數：還沒到的預計結束日跟著重算
+    // 手動調整過的預計結束日：之後改預設經期天數不會被蓋掉
     await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 7 }, today);
-    expect((await listPeriods(db, a.userId, a.profileId))[0].endDate).toBe(addDays(today, 6));
-    await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 5 }, today);
-    expect((await listPeriods(db, a.userId, a.profileId))[0].endDate).toBe(addDays(today, 4));
+    expect(await endOf()).toBe(addDays(today, 2));
 
     // 提早結束：結束日仍不可晚於今天
     await rejectsWith(endPeriod(db, a.userId, a.profileId, { endDate: addDays(today, 1) }, today), "validation_failed");

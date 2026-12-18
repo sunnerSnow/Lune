@@ -58,12 +58,12 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
   newestFirst.forEach((p, i) => {
     const older = newestFirst[i + 1];
     // 預計結束日還沒到的仍算進行中，不顯示成完整天數
-    const done = p.endDate !== null && isCompletedPeriod(p, today);
+    const done = isCompletedPeriod(p, today);
     const gap = older ? diffDays(older.startDate, p.startDate) : null;
     items.push({
       key: p.id,
       date: p.startDate,
-      length: done ? inclusiveDays(p.startDate, p.endDate as string) : null,
+      length: done ? inclusiveDays(p.startDate, p.endDate) : null,
       kind: done ? "done" : "ongoing",
       gapToOlder: gap,
       gapIssue: gap !== null && (gap < MIN_VALID_CYCLE || gap > MAX_VALID_CYCLE),

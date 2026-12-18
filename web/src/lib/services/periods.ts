@@ -110,7 +110,7 @@ export async function startPeriod(
       );
       const [row] = await tx
         .insert(periods)
-        .values({ userId, profileId: profile.id, startDate, endDate, notes })
+        .values({ userId, profileId: profile.id, startDate, endDate, endDateAuto: endDate !== null, notes })
         .returning();
       return toPeriod(row);
     }),
@@ -154,7 +154,7 @@ export async function endPeriod(
     }
     const [row] = await tx
       .update(periods)
-      .set({ endDate })
+      .set({ endDate, endDateAuto: false })
       .where(and(eq(periods.id, open.id), eq(periods.userId, userId)))
       .returning();
     return toPeriod(row);
@@ -196,7 +196,14 @@ export async function createPeriod(
       );
       const [row] = await tx
         .insert(periods)
-        .values({ userId, profileId: profile.id, startDate: v.startDate, endDate, notes: v.notes })
+        .values({
+          userId,
+          profileId: profile.id,
+          startDate: v.startDate,
+          endDate,
+          endDateAuto: v.endDate === null && endDate !== null,
+          notes: v.notes,
+        })
         .returning();
       return toPeriod(row);
     }),
@@ -239,7 +246,13 @@ export async function updatePeriod(
       await assertNoConflict(tx, userId, current.profileId, v, { excludeId: current.id });
       const [row] = await tx
         .update(periods)
-        .set({ startDate: v.startDate, endDate: v.endDate, notes: v.notes })
+        .set({
+          startDate: v.startDate,
+          endDate: v.endDate,
+          // 結束日有改就算使用者自己定的，之後改預設經期天數不會再重算它
+          ...(v.endDate !== current.endDate ? { endDateAuto: false } : {}),
+          notes: v.notes,
+        })
         .where(and(eq(periods.id, current.id), eq(periods.userId, userId)))
         .returning();
       return toPeriod(row);

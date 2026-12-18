@@ -90,7 +90,7 @@ export function isActivePeriod(period: PeriodDates, today: string): boolean {
 }
 
 /** 已結束的經期：有結束日，而且不是還沒到的預計結束日（不傳 today 就只看有沒有結束日） */
-export function isCompletedPeriod(period: PeriodDates, today?: string): boolean {
+export function isCompletedPeriod<T extends PeriodDates>(period: T, today?: string): period is T & { endDate: string } {
   return period.endDate !== null && (today === undefined || period.endDate <= today);
 }
 
@@ -150,7 +150,7 @@ export function computeCycleStats(
     settings.defaultCycleLength != null ? "default" : personalCycleLength !== null ? "personal" : "fallback";
 
   const completed = sorted.filter((p) => isCompletedPeriod(p, today));
-  const recentLengths = completed.slice(-RECENT_WINDOW).map((p) => periodLength(p) as number);
+  const recentLengths = completed.slice(-RECENT_WINDOW).map((p) => inclusiveDays(p.startDate, p.endDate));
   const personalPeriodLength = recentLengths.length > 0 ? Math.round(mean(recentLengths)) : null;
   const periodLen = settings.defaultPeriodLength ?? personalPeriodLength ?? null;
   const periodLengthSource: CycleStats["periodLengthSource"] =
