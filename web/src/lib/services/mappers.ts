@@ -29,6 +29,7 @@ export function toPeriod(row: typeof periods.$inferSelect): Period {
     profileId: row.profileId,
     startDate: row.startDate,
     endDate: row.endDate ?? null,
+    endDateAuto: row.endDateAuto,
     notes: row.notes ?? null,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),

@@ -62,6 +62,7 @@ export function PeriodSheet({
   const [notes, setNotes] = useState(initial.notes);
   const [error, setError] = useState<ActionError | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const [pending, startTransition] = useTransition();
   const errors = fieldErrors(error);
 
@@ -92,6 +93,25 @@ export function PeriodSheet({
             ? `已記錄 ${formatShortDate(p.endDate ?? end)} 結束`
             : "已儲存經期",
       );
+      router.refresh();
+      onClose();
+    });
+  };
+
+  // 今天是這次經期的結束日（而且不是今天才開始）：可以改成「到昨天結束，今天開始新的一次」
+  const canSplit = mode.kind === "edit" && mode.period.endDate === today && mode.period.startDate < today;
+  const splitToday = () => {
+    setError(null);
+    startTransition(async () => {
+      // 開始日與「今天」用同一個值（跨午夜時面板上的 today 可能已經是昨天）
+      const now = localToday();
+      const res = await startPeriodAction(profileId, { startDate: now, notes: "", splitPrevious: true }, now);
+      if (!res.ok) {
+        setError(res.error);
+        setSplitting(false);
+        return;
+      }
+      toast.success(`已從 ${formatShortDate(res.value.startDate)} 開始新的一次經期`);
       router.refresh();
       onClose();
     });
@@ -196,7 +216,9 @@ export function PeriodSheet({
             mode.kind === "end"
               ? "預設今天"
               : plannedEnd
-                ? "這是預計結束日，可以提早或延後；留空＝進行中"
+                ? mode.kind === "edit" && mode.period.endDateAuto
+                  ? "系統依預設經期算的預計結束日，改預設天數時會跟著重算；改成別的日期就固定下來。留空＝進行中"
+                  : "這是預計結束日，可以提早或延後；留空＝進行中"
                 : mode.kind === "create" && defaultPeriodLength !== null
                   ? `留空會依預設經期 ${defaultPeriodLength} 天自動計算`
                   : "還沒結束可以留空；同時只能有一筆進行中的經期"
@@ -235,6 +257,32 @@ export function PeriodSheet({
             />
           )}
         </Field>
+      )}
+
+      {canSplit && (
+        <div className="mt-6 border-t border-line pt-3 text-sm">
+          {splitting ? (
+            <div role="group" aria-label="確認開始新的一次經期" className="flex flex-wrap items-center gap-3">
+              <span className="tracking-wider">
+                這次改到 {formatShortDate(addDays(today, -1))} 結束，今天開始新的一次？
+              </span>
+              <button type="button" onClick={splitToday} disabled={pending} className="chip solid">
+                {pending ? "處理中…" : "確定"}
+              </button>
+              <button type="button" onClick={() => setSplitting(false)} disabled={pending} className="chip">
+                取消
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSplitting(true)}
+              className="inline-flex min-h-11 items-center gap-1.5 tracking-[0.14em]"
+            >
+              今天其實是新的一次經期
+            </button>
+          )}
+        </div>
       )}
 
       {/* 刪除留在內容最下面，跟底部的主要按鈕分開 */}

@@ -98,10 +98,37 @@ export async function createProfile(db: Db, userId: string, input: unknown): Pro
   });
 }
 
+/** 把「系統自動算的、結束日還在未來」的經期結束日改成開始日＋days－1（實際上最多一筆：它一定是最新的經期） */
+async function recalcPlannedEnds(
+  tx: Tx,
+  userId: string,
+  profileId: string,
+  days: number,
+  today: string,
+): Promise<void> {
+  const planned = await tx
+    .select()
+    .from(periods)
+    .where(
+      and(
+        eq(periods.userId, userId),
+        eq(periods.profileId, profileId),
+        eq(periods.endDateAuto, true),
+        gt(periods.endDate, today),
+      ),
+    );
+  for (const p of planned) {
+    await tx
+      .update(periods)
+      .set({ endDate: addDays(p.startDate, days - 1) })
+      .where(and(eq(periods.id, p.id), eq(periods.userId, userId)));
+  }
+}
+
 /**
  * today（使用者的今天）：有傳而且預設經期天數改了，還沒到的預計結束日會依新的天數重算。
- * 只動「系統自動算的、結束日還在未來」的那一筆（實際上最多一筆：它一定是最新的經期）；
- * 已經結束的、使用者手動調整過結束日的、封存中 Profile 的紀錄都不動。
+ * 只動「系統自動算的、結束日還在未來」的那一筆；已經結束的、使用者手動調整過結束日的都不動。
+ * 封存中的 Profile 先不動，取消封存時再依當時的預設天數補算（見 setProfileArchived）。
  */
 export async function updateProfile(
   db: Db,
@@ -135,34 +162,23 @@ export async function updateProfile(
       days !== current.defaultPeriodLength &&
       current.archivedAt === null
     ) {
-      const planned = await tx
-        .select()
-        .from(periods)
-        .where(
-          and(
-            eq(periods.userId, userId),
-            eq(periods.profileId, current.id),
-            eq(periods.endDateAuto, true),
-            gt(periods.endDate, today),
-          ),
-        );
-      for (const p of planned) {
-        await tx
-          .update(periods)
-          .set({ endDate: addDays(p.startDate, days - 1) })
-          .where(and(eq(periods.id, p.id), eq(periods.userId, userId)));
-      }
+      await recalcPlannedEnds(tx, userId, current.id, days, today);
     }
     return toProfile(row);
   });
 }
 
-/** 封存／取消封存；封存不刪資料。至少要留一個使用中的 Profile */
+/**
+ * 封存／取消封存；封存不刪資料。至少要留一個使用中的 Profile。
+ * today（使用者的今天）：取消封存時依目前的預設經期天數補算還沒到的自動結束日
+ * （封存期間改過預設天數的話，這時才套用）。
+ */
 export async function setProfileArchived(
   db: Db,
   userId: string,
   profileId: unknown,
   archived: boolean,
+  today: string,
 ): Promise<Profile> {
   return withUser(db, userId, async (tx) => {
     await lockUserProfiles(tx, userId);
@@ -182,6 +198,9 @@ export async function setProfileArchived(
       .set({ archivedAt: archived ? sql`now()` : null })
       .where(and(eq(profiles.id, current.id), eq(profiles.userId, userId)))
       .returning();
+    if (!archived && current.defaultPeriodLength !== null) {
+      await recalcPlannedEnds(tx, userId, current.id, current.defaultPeriodLength, today);
+    }
     return toProfile(row);
   });
 }

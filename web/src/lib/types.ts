@@ -50,6 +50,8 @@ export interface Period {
   profileId: string;
   startDate: string;
   endDate: string | null;
+  /** 結束日是系統依預設經期天數自動算的（改預設天數時，還沒到的會跟著重算）；自己填或改過的為 false */
+  endDateAuto: boolean;
   notes: string | null;
   createdAt: string;
   updatedAt: string;

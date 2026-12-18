@@ -5,10 +5,14 @@ import { isoDate, notes } from "@/lib/validation/fields";
 /** 單次經期最長天數（含頭尾），與資料庫 periods_dates_ck 一致 */
 export const MAX_PERIOD_DAYS = 60;
 
-/** 開始經期：預設今天，可改日期；備註選填 */
+/**
+ * 開始經期：預設今天，可改日期；備註選填。
+ * splitPrevious：開始日剛好是前一次經期的結束日時，把前一次改到前一天結束，再從這天開始新的一次。
+ */
 export const startPeriodSchema = z.object({
   startDate: isoDate,
   notes,
+  splitPrevious: z.boolean().optional(),
 });
 export type StartPeriodInput = z.input<typeof startPeriodSchema>;
 

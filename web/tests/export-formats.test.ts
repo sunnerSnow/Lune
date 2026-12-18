@@ -40,8 +40,8 @@ describe("CSV 匯出", () => {
     const p = profile({
       displayName: "=媽媽",
       periods: [
-        { id: "a", profileId: "x", startDate: "2026-10-01", endDate: "2026-10-05", notes: "有點痛, 但還好", createdAt: ts, updatedAt: ts },
-        { id: "b", profileId: "x", startDate: "2026-10-29", endDate: null, notes: null, createdAt: ts, updatedAt: ts },
+        { id: "a", profileId: "x", startDate: "2026-10-01", endDate: "2026-10-05", endDateAuto: false, notes: "有點痛, 但還好", createdAt: ts, updatedAt: ts },
+        { id: "b", profileId: "x", startDate: "2026-10-29", endDate: null, endDateAuto: false, notes: null, createdAt: ts, updatedAt: ts },
       ],
       dailyLogs: [
         { id: "c", profileId: "x", date: "2026-10-02", flow: "heavy", symptoms: ["cramps", "fatigue"], mood: "low", notes: null, createdAt: ts, updatedAt: ts },

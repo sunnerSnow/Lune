@@ -21,7 +21,7 @@ describe("匯出資料（JSON）", () => {
     await createPeriod(db, a.userId, a.profileId, { startDate: "2026-09-01", endDate: "2026-09-05" }, today);
     await createPeriod(db, a.userId, mom.id, { startDate: "2026-09-10", endDate: "2026-09-14", notes: "備註" }, today);
     await saveDailyLog(db, a.userId, a.profileId, { date: "2026-09-02", symptoms: ["cramps"], mood: "low" }, today);
-    await setProfileArchived(db, a.userId, mom.id, true);
+    await setProfileArchived(db, a.userId, mom.id, true, today);
     await createPeriod(db, b.userId, b.profileId, { startDate: "2026-09-03", endDate: "2026-09-06" }, today);
 
     const data = await exportUserData(db, a.userId, new Date("2026-11-11T00:00:00Z"));

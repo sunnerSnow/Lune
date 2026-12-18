@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lt, lte, or } from "drizzle-orm";
 import { conflictMessage, findPeriodConflict } from "@/lib/cycle/period-rules";
 import { addDays, diffDays, formatShortDate } from "@/lib/date/date-utils";
 import type { Db } from "@/lib/db/local";
@@ -80,6 +80,7 @@ export async function listPeriods(db: Db, userId: string, profileId: unknown): P
 /**
  * 開始經期（預設今天，可改成過去的日期；不能晚於今天）。
  * Profile 有預設經期天數時，直接算好結束日（開始日＋天數－1，可能在未來）；之後仍可用「結束」提早結束。
+ * splitPrevious：前一次經期剛好在開始日結束時，先把它改到前一天結束（同一天不能屬於兩次經期）。
  */
 export async function startPeriod(
   db: Db,
@@ -91,11 +92,32 @@ export async function startPeriod(
   const day = requireToday(today);
   const parsed = startPeriodSchema.safeParse(input);
   if (!parsed.success) throw validationFailed(issuesFromZod(parsed.error));
-  const { startDate, notes } = parsed.data;
+  const { startDate, notes, splitPrevious } = parsed.data;
   if (startDate > day) throw futureDate("startDate");
   return translateDbConflict(() =>
     withUser(db, userId, async (tx) => {
       const profile = await requireProfile(tx, userId, profileId, { writable: true });
+      if (splitPrevious) {
+        // 前一次經期剛好在這天結束、而且更早開始：改到前一天結束，讓這天可以開始新的一次
+        const [previous] = await tx
+          .select()
+          .from(periods)
+          .where(
+            and(
+              eq(periods.userId, userId),
+              eq(periods.profileId, profile.id),
+              eq(periods.endDate, startDate),
+              lt(periods.startDate, startDate),
+            ),
+          )
+          .limit(1);
+        if (previous) {
+          await tx
+            .update(periods)
+            .set({ endDate: addDays(startDate, -1), endDateAuto: false })
+            .where(and(eq(periods.id, previous.id), eq(periods.userId, userId)));
+        }
+      }
       const endDate = autoEndDate(startDate, profile.defaultPeriodLength);
       await assertNoConflict(
         tx,

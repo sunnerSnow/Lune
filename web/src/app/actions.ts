@@ -84,7 +84,9 @@ export async function updateProfileAction(profileId: string, input: unknown): Pr
 }
 
 export async function setProfileArchivedAction(profileId: string, archived: boolean): Promise<ActionResult<Profile>> {
-  return run(async (userId) => setProfileArchived(await getDb(), userId, profileId, archived === true));
+  return run(async (userId) =>
+    setProfileArchived(await getDb(), userId, profileId, archived === true, await getToday()),
+  );
 }
 
 // ---------------------------------------------------------------------------
