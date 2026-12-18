@@ -33,7 +33,7 @@ export function CycleCalendar({
       : m.predictedPeriod && prediction !== null && m.date > prediction.startDate;
   const continuesRight = (m: DayMarks) =>
     m.period
-      ? (m.period.position === "start" || m.period.position === "middle") && m.date < today
+      ? (m.period.position === "start" || m.period.position === "middle") && (!m.period.ongoing || m.date < today)
       : m.predictedPeriod && prediction?.endDate != null && m.date < prediction.endDate;
 
   return (

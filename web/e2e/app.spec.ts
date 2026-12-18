@@ -128,7 +128,7 @@ test.describe("示範使用者 A（有範例資料）", () => {
     await expect(page.getByText("週期第 13 天")).toBeVisible();
     await page.getByRole("button", { name: /切換 Profile/ }).click();
     await page.getByRole("button", { name: "媽媽" }).click();
-    await expect(page.getByText("依預設週期估算")).toBeVisible();
+    await expect(page.getByText("依預設週期 30 天計算")).toBeVisible();
     await expect(page.getByText("週期第 13 天")).toHaveCount(0);
   });
 });
@@ -181,6 +181,35 @@ test.describe("全新帳號", () => {
 
     await page.goto("/dashboard");
     await page.getByRole("button", { name: "結束生理期" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "結束", exact: true }).click();
+    await expectToast(page, "結束");
+    await expect(page.getByRole("button", { name: "開始生理期" })).toBeVisible();
+  });
+
+  test("有預設週期與經期：開始時自動算好結束日，預測是單一日期，可提早結束", async ({ page }) => {
+    await registerFresh(page);
+    await page.goto("/settings");
+    await page.getByRole("button", { name: /^編輯「/ }).click();
+    const profileSheet = page.getByRole("dialog");
+    await profileSheet.getByLabel("預設週期（天）").fill("28");
+    await profileSheet.getByLabel("預設經期（天）").fill("5");
+    await profileSheet.getByRole("button", { name: "儲存" }).click();
+    await expectToast(page, "已儲存");
+
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "開始生理期" }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByText("依預設經期 5 天自動計算")).toBeVisible();
+    await sheet.getByRole("button", { name: "開始", exact: true }).click();
+    await expectToast(page, /開始，預計 .+ 結束/);
+    await expect(page.getByText("經期第 1 天")).toBeVisible();
+    await expect(page.getByText("依預設週期 28 天計算")).toBeVisible();
+    // 單一日期：「28 天後」，不是「25–31 天後」這種區間
+    await expect(page.getByText(/預測\s*\d+\/\d+\s*28 天後/)).toBeVisible();
+
+    // 預計結束日還沒到：仍可提早結束
+    await page.getByRole("button", { name: "結束生理期" }).click();
+    await expect(page.getByRole("dialog").getByText(/原本預計/)).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "結束", exact: true }).click();
     await expectToast(page, "結束");
     await expect(page.getByRole("button", { name: "開始生理期" })).toBeVisible();

@@ -6,6 +6,7 @@ import { QuickActions } from "@/components/dashboard/quick-actions";
 import { Icon } from "@/components/ui/icon";
 import { requireUser } from "@/lib/auth/session";
 import { getCurrentProfile } from "@/lib/current-profile";
+import { isActivePeriod } from "@/lib/cycle/cycle-calculator";
 import { computeCycleSummary } from "@/lib/cycle/cycle-predictor";
 import { addDays, formatShortDate } from "@/lib/date/date-utils";
 import { getDb } from "@/lib/db/client";
@@ -27,7 +28,7 @@ export default async function DashboardPage() {
     listDailyLogs(db, user.id, profile.id, addDays(today, -30), today),
   ]);
   const summary = computeCycleSummary(periods, profile, today);
-  const activePeriod = periods.find((p) => p.endDate === null) ?? null;
+  const activePeriod = periods.findLast((p) => isActivePeriod(p, today)) ?? null;
   const lastPeriod = periods.at(-1) ?? null;
   const todayLog = logs.find((l) => l.date === today) ?? null;
   const recent = [...logs].reverse().slice(0, 3);

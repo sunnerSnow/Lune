@@ -4,6 +4,7 @@ import {
   computeAnalytics,
   computeCycleStats,
   cycleIntervals,
+  isActivePeriod,
   type CycleSettingsInput,
   type PeriodInput,
   periodLength,
@@ -62,20 +63,23 @@ describe("週期間隔與經期長度", () => {
 });
 
 describe("週期統計", () => {
-  it("只有 1 個間隔：不算個人平均，沒有預設值就不預測", () => {
-    const stats = computeCycleStats(history("2026-09-01", [30]), NO_DEFAULTS);
+  it("只有 1 個間隔：不算個人平均，沒有預設值就以 30 天計", () => {
+    const stats = computeCycleStats(history("2026-09-01", [28]), NO_DEFAULTS);
     expect(stats.personalCycleLength).toBeNull();
-    expect(stats.cycleLength).toBeNull();
-    expect(stats.cycleLengthSource).toBeNull();
+    expect(stats.cycleLength).toBe(30);
+    expect(stats.cycleLengthSource).toBe("fallback");
   });
 
-  it("資料不足時改用 Profile 預設週期", () => {
-    const stats = computeCycleStats(history("2026-09-01", [30]), { ...NO_DEFAULTS, defaultCycleLength: 32 });
-    expect(stats).toMatchObject({ cycleLength: 32, cycleLengthSource: "default", personalCycleLength: null });
+  it("有 Profile 預設週期就一律用它，即使已有個人平均", () => {
+    const few = computeCycleStats(history("2026-09-01", [30]), { ...NO_DEFAULTS, defaultCycleLength: 32 });
+    expect(few).toMatchObject({ cycleLength: 32, cycleLengthSource: "default", personalCycleLength: null });
+
+    const enough = computeCycleStats(history("2026-01-01", [28, 31]), { ...NO_DEFAULTS, defaultCycleLength: 40 });
+    expect(enough).toMatchObject({ personalCycleLength: 30, cycleLength: 40, cycleLengthSource: "default" });
   });
 
-  it("至少 2 個有效間隔就用個人平均（四捨五入），而且只取最近 6 個", () => {
-    const two = computeCycleStats(history("2026-01-01", [28, 31]), { ...NO_DEFAULTS, defaultCycleLength: 40 });
+  it("沒有預設週期：至少 2 個有效間隔就用個人平均（四捨五入），而且只取最近 6 個", () => {
+    const two = computeCycleStats(history("2026-01-01", [28, 31]), NO_DEFAULTS);
     expect(two).toMatchObject({ personalCycleLength: 30, cycleLength: 30, cycleLengthSource: "personal" });
 
     // 最早的 40 天不在最近 6 個裡
@@ -90,7 +94,7 @@ describe("週期統計", () => {
     expect(stats.personalCycleLength).toBe(29);
   });
 
-  it("經期長度：最近 6 筆已結束的平均；沒有就用預設，再沒有就是 null", () => {
+  it("經期長度：有預設就用預設；沒有就用最近 6 筆已結束的平均，再沒有就是 null", () => {
     const list = [
       period("2026-08-01", "2026-08-05"),
       period("2026-08-29", "2026-09-03"),
@@ -100,6 +104,11 @@ describe("週期統計", () => {
       personalPeriodLength: 5,
       periodLength: 5,
       periodLengthSource: "personal",
+    });
+    expect(computeCycleStats(list, { ...NO_DEFAULTS, defaultPeriodLength: 7 })).toMatchObject({
+      personalPeriodLength: 5,
+      periodLength: 7,
+      periodLengthSource: "default",
     });
 
     const onlyOpen = [period("2026-11-01", null)];
@@ -132,29 +141,57 @@ describe("週期摘要與預測", () => {
     ).toBe("disabled");
   });
 
-  it("只有一次經期且沒有預設值：資料不足，不顯示預測", () => {
+  it("只有一次經期且沒有預設值：以 30 天計，區間固定 ±3", () => {
     const s = computeCycleSummary([period("2026-11-01")], NO_DEFAULTS, "2026-11-11");
-    expect(s).toMatchObject({
-      status: "waiting",
-      prediction: null,
-      predictionUnavailable: "insufficient_data",
-      cycleDay: 11,
-    });
-  });
-
-  it("用預設週期估算：信心 low、區間固定 ±3", () => {
-    const s = computeCycleSummary([period("2026-11-01")], { ...NO_DEFAULTS, defaultCycleLength: 30 }, "2026-11-11");
+    expect(s).toMatchObject({ status: "waiting", predictionUnavailable: null, cycleDay: 11 });
     expect(s.prediction).toMatchObject({
-      source: "default",
+      source: "fallback",
       confidence: "low",
       cycleLength: 30,
       halfWidth: 3,
       startDate: "2026-12-01",
       windowStart: "2026-11-28",
       windowEnd: "2026-12-04",
+    });
+  });
+
+  it("有預設週期：直接算出單一日期，不給區間；有預設經期就用它算結束日", () => {
+    const s = computeCycleSummary([period("2026-11-01")], { ...NO_DEFAULTS, defaultCycleLength: 30 }, "2026-11-11");
+    expect(s.prediction).toMatchObject({
+      source: "default",
+      cycleLength: 30,
+      halfWidth: 0,
+      startDate: "2026-12-01",
+      windowStart: "2026-12-01",
+      windowEnd: "2026-12-01",
       periodLength: 5,
       endDate: "2026-12-05",
     });
+
+    // 已有個人平均（29 天、經期 5 天）仍以預設值為準
+    const list = history("2026-08-15", [28, 30]);
+    const withDefaults = computeCycleSummary(
+      list,
+      { ...NO_DEFAULTS, defaultCycleLength: 32, defaultPeriodLength: 7 },
+      addDays(list[2].startDate, 5),
+    );
+    const start = addDays(list[2].startDate, 32);
+    expect(withDefaults.prediction).toMatchObject({
+      source: "default",
+      halfWidth: 0,
+      startDate: start,
+      windowStart: start,
+      windowEnd: start,
+      periodLength: 7,
+      endDate: addDays(start, 6),
+    });
+  });
+
+  it("有預設週期：預測日當天還在等，隔天起算 late", () => {
+    const settings = { ...NO_DEFAULTS, defaultCycleLength: 28 };
+    const list = [period("2026-10-01")];
+    expect(computeCycleSummary(list, settings, "2026-10-29").status).toBe("waiting");
+    expect(computeCycleSummary(list, settings, "2026-10-30")).toMatchObject({ status: "late", daysLate: 1 });
   });
 
   it("2–3 個間隔：信心 medium，區間至少 ±2", () => {
@@ -190,13 +227,34 @@ describe("週期摘要與預測", () => {
     const start = list.at(-1)!.startDate;
     const s = computeCycleSummary(list, NO_DEFAULTS, addDays(start, 2));
     expect(s.status).toBe("in_period");
-    expect(s.activePeriod).toEqual({ id: list.at(-1)!.id, startDate: start, day: 3 });
+    expect(s.activePeriod).toEqual({ id: list.at(-1)!.id, startDate: start, endDate: null, day: 3 });
     expect(s.cycleDay).toBe(3);
     expect(s.prediction?.startDate).toBe(addDays(start, 29));
     expect(s.warnings.some((w) => w.kind === "open_period_long")).toBe(false);
 
     const long = computeCycleSummary(list, NO_DEFAULTS, addDays(start, 11));
     expect(long.warnings).toContainEqual({ kind: "open_period_long", startDate: start, days: 12 });
+  });
+
+  it("有預計結束日（依預設經期自動算的）：到結束日前一天都算進行中，結束日當天起視為已結束", () => {
+    const list = [period("2026-10-01"), period("2026-11-01", "2026-11-05")];
+    expect(isActivePeriod(list[1], "2026-10-31")).toBe(false);
+    expect(isActivePeriod(list[1], "2026-11-04")).toBe(true);
+    expect(isActivePeriod(list[1], "2026-11-05")).toBe(false);
+
+    const during = computeCycleSummary(list, NO_DEFAULTS, "2026-11-03");
+    expect(during.status).toBe("in_period");
+    expect(during.activePeriod).toEqual({ id: list[1].id, startDate: "2026-11-01", endDate: "2026-11-05", day: 3 });
+    expect(computeCycleSummary(list, NO_DEFAULTS, "2026-11-05")).toMatchObject({
+      status: "waiting",
+      activePeriod: null,
+      cycleDay: 5,
+    });
+
+    // 預計結束日很遠也不提醒「是否忘了結束」
+    const long = computeCycleSummary([period("2026-11-01", "2026-11-14")], NO_DEFAULTS, "2026-11-12");
+    expect(long.status).toBe("in_period");
+    expect(long.warnings.some((w) => w.kind === "open_period_long")).toBe(false);
   });
 
   it("超過預測區間仍沒開始：late，不把預測往後推", () => {
@@ -228,8 +286,8 @@ describe("週期摘要與預測", () => {
     const leap = computeCycleSummary([period("2024-02-10")], { ...NO_DEFAULTS, defaultCycleLength: 28 }, "2024-02-20");
     expect(leap.prediction).toMatchObject({
       startDate: "2024-03-09",
-      windowStart: "2024-03-06",
-      windowEnd: "2024-03-12",
+      windowStart: "2024-03-09",
+      windowEnd: "2024-03-09",
     });
   });
 
@@ -297,6 +355,27 @@ describe("月曆標示", () => {
     expect(marks[7].isFuture).toBe(true);
   });
 
+  it("有預計結束日的經期：未來的日子也標到結束日", () => {
+    const cells = ["2026-11-20", "2026-11-22", "2026-11-24", "2026-11-25"].map((date) => ({ date, inMonth: true }));
+    const marks = markDays(cells, {
+      periods: [period("2026-11-20", "2026-11-24")],
+      logDates: [],
+      prediction: null,
+      today,
+    });
+    expect(marks.map((m) => m.period?.position ?? null)).toEqual(["start", "middle", "end", null]);
+    expect(marks[2]).toMatchObject({ isFuture: true, period: { ongoing: false } });
+  });
+
+  it("沒有預設值、紀錄不足：以 30 天計的區間用「可能開始」標出", () => {
+    const { prediction } = computeCycleSummary([period("2026-10-20")], NO_DEFAULTS, "2026-11-10");
+    const marks = markDays(
+      ["2026-11-15", "2026-11-16", "2026-11-19", "2026-11-22", "2026-11-23"].map((date) => ({ date, inMonth: true })),
+      { periods: [], logDates: [], prediction, today: "2026-11-10" },
+    );
+    expect(marks.map((m) => m.predictedWindow)).toEqual([false, true, true, true, false]);
+  });
+
   it("預測與實際分開標；預測不會蓋在實際經期上", () => {
     const summary = computeCycleSummary(
       [period("2026-10-01", "2026-10-05"), period("2026-10-29", "2026-11-02")],
@@ -306,15 +385,15 @@ describe("月曆標示", () => {
     const prediction = summary.prediction!;
     expect(prediction).toMatchObject({
       startDate: "2026-11-26",
-      windowStart: "2026-11-23",
-      windowEnd: "2026-11-29",
+      windowStart: "2026-11-26",
+      windowEnd: "2026-11-26",
       endDate: "2026-11-30",
     });
     const weeks = monthMarks("2026-11", { periods: [], logDates: [], prediction, today: "2026-11-10" });
     const byDate = new Map(weeks.flat().map((m) => [m.date, m]));
-    expect(byDate.get("2026-11-22")).toMatchObject({ predictedWindow: false, predictedPeriod: false });
-    expect(byDate.get("2026-11-23")).toMatchObject({ predictedWindow: true, predictedPeriod: false });
+    expect(byDate.get("2026-11-25")).toMatchObject({ predictedWindow: false, predictedPeriod: false });
     expect(byDate.get("2026-11-26")).toMatchObject({ predictedWindow: true, predictedPeriod: true });
+    expect(byDate.get("2026-11-27")).toMatchObject({ predictedWindow: false, predictedPeriod: true });
     expect(byDate.get("2026-11-30")).toMatchObject({ predictedWindow: false, predictedPeriod: true });
     expect(byDate.get("2026-12-01")).toMatchObject({ inMonth: false, predictedPeriod: false });
 

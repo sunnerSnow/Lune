@@ -6,7 +6,7 @@ import type { AvatarColor, Period } from "@/lib/types";
 
 /**
  * 首頁主視覺：一顆大光球放「週期第 N 天」，兩顆小光球（下次預測、上次經期）用細線相連。
- * 預測一律標「預測」並顯示區間；資料不足時說明原因，不給看似精確的數字。
+ * 預測一律標「預測」：用預設週期時是單一日期，其餘顯示區間並說明依據。
  */
 export function CycleHero({
   summary,
@@ -60,24 +60,24 @@ export function CycleHero({
                 {formatDateRange(p.windowStart, p.windowEnd)}
               </b>
               {untilText(today, p.windowStart, p.windowEnd)}
-              {p.source === "default" && <span className="block">依預設週期估算</span>}
-              {p.irregular && <span className="block">週期波動較大，僅供參考</span>}
+              {p.source === "default" && <span className="block">依預設週期 {p.cycleLength} 天計算</span>}
+              {p.source === "fallback" && (
+                <>
+                  <span className="block">先以 {p.cycleLength} 天週期估算</span>
+                  <Link href="/settings" className="inline-block underline underline-offset-4">
+                    填預設週期更準
+                  </Link>
+                </>
+              )}
+              {p.source === "personal" && p.irregular && <span className="block">週期波動較大，僅供參考</span>}
             </>
           )}
           {p && status === "late" && (
             <>
               比預測晚 <span className="tag-dashed ml-1">預測</span>
               <b className="font-en mt-0.5 block text-[22px] font-light">{summary.daysLate} 天</b>
-              原本預測 {formatShortDate(p.startDate)} 左右
-            </>
-          )}
-          {!p && summary.predictionUnavailable === "insufficient_data" && (
-            <>
-              下次經期
-              <span className="mt-1 block">累積更多紀錄後即可預測</span>
-              <Link href="/settings" className="mt-1 inline-block underline underline-offset-4">
-                或先填預設週期
-              </Link>
+              原本預測 {formatShortDate(p.startDate)}
+              {p.halfWidth > 0 && " 左右"}
             </>
           )}
           {!p && summary.predictionUnavailable === "disabled" && <>已關閉預測</>}
@@ -87,7 +87,9 @@ export function CycleHero({
         {/* 上次／這次經期 */}
         <p className="absolute top-[352px] right-0 w-[220px] text-right text-xs tracking-[0.08em]">
           {summary.activePeriod
-            ? `這次從 ${formatShortDate(summary.activePeriod.startDate)} 開始`
+            ? `這次從 ${formatShortDate(summary.activePeriod.startDate)} 開始${
+                summary.activePeriod.endDate ? ` · 預計 ${formatShortDate(summary.activePeriod.endDate)} 結束` : ""
+              }`
             : lastPeriod
               ? `上次 ${lastPeriod.endDate ? formatDateRange(lastPeriod.startDate, lastPeriod.endDate) : formatShortDate(lastPeriod.startDate)}${
                   lastPeriod.endDate ? ` · ${diffDays(lastPeriod.startDate, lastPeriod.endDate) + 1} 天` : ""
@@ -116,6 +118,6 @@ function untilText(today: string, start: string, end: string): string {
   const a = diffDays(today, start);
   const b = diffDays(today, end);
   if (a > 0) return a === b ? `${a} 天後` : `${a}–${b} 天後`;
-  if (b >= 0) return "可能在這幾天開始";
+  if (b >= 0) return a === b ? "預計今天開始" : "可能在這幾天開始";
   return "";
 }

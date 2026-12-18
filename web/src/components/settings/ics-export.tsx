@@ -15,7 +15,7 @@ export function IcsExport({
   range,
 }: {
   profileName: string;
-  /** 下一次可能開始的日期區間；沒有預測為 null */
+  /** 下一次可能開始的日期（用預設週期時頭尾同一天）或區間；沒有預測為 null */
   range: { windowStart: string; windowEnd: string } | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -50,7 +50,7 @@ export function IcsExport({
       {open && (
         <Sheet open onClose={() => setOpen(false)} title="加入行事曆">
           <p className="text-[13px] leading-relaxed tracking-wide text-ink-soft">
-            會匯出「{profileName}」下一次可能開始的日期區間，變成一個全天事件。行事曆裡看不到經期、症狀、經血量、備註或 Profile 名稱。
+            會匯出「{profileName}」下一次預測開始的日期{range.windowStart === range.windowEnd ? "" : "區間"}，變成一個全天事件。行事曆裡看不到經期、症狀、經血量、備註或 Profile 名稱。
           </p>
 
           <fieldset className="mt-4 border-0 p-0">
@@ -69,7 +69,8 @@ export function IcsExport({
             <p className="text-[11px] tracking-[0.2em] text-ink-soft">預覽</p>
             <p className="mt-1 text-base font-medium tracking-[0.08em]">{title}</p>
             <p className="mt-0.5 text-[13px] tracking-wide">
-              全天 · {formatDate(range.windowStart)} – {formatDate(range.windowEnd)}
+              全天 · {formatDate(range.windowStart)}
+              {range.windowStart !== range.windowEnd && ` – ${formatDate(range.windowEnd)}`}
             </p>
             <p className="mt-2 text-xs leading-relaxed tracking-wide text-ink-soft">{ICS_DESCRIPTION}</p>
           </section>

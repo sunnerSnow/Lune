@@ -14,7 +14,7 @@ export interface DayMarks {
   inMonth: boolean;
   isToday: boolean;
   isFuture: boolean;
-  /** 實際經期（已記錄）；進行中的經期只標到今天 */
+  /** 實際經期（已記錄）；沒有結束日的只標到今天（ongoing），有預計結束日的標到結束日 */
   period: { periodId: string; position: PeriodPosition; ongoing: boolean } | null;
   /** 預估經期日：預測開始日起算預估經期天數（經期天數未知時不標） */
   predictedPeriod: boolean;

@@ -230,7 +230,7 @@ function ProfileReminders({
           預測快到了
           <span className="mt-0.5 block text-xs tracking-wider text-ink-soft">
             {predictionEnabled
-              ? "預測區間開始前幾天提醒，一個週期一次"
+              ? "預測日（或預測區間開始）前幾天提醒，一個週期一次"
               : "這個 Profile 關閉了預測，要先在 Profile 設定裡打開，才會有這個提醒"}
           </span>
         </legend>

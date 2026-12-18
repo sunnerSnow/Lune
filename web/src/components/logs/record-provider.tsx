@@ -29,10 +29,13 @@ type Open =
 export function RecordProvider({
   profileId,
   today,
+  defaultPeriodLength,
   children,
 }: {
   profileId: string;
   today: string;
+  /** 目前 Profile 的預設經期天數：開始經期時用來預告結束日 */
+  defaultPeriodLength: number | null;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState<Open>({ kind: "none" });
@@ -63,7 +66,15 @@ export function RecordProvider({
         />
       )}
       {open.kind === "period" && (
-        <PeriodSheet key={open.key} open onClose={close} profileId={profileId} today={today} mode={open.mode} />
+        <PeriodSheet
+          key={open.key}
+          open
+          onClose={close}
+          profileId={profileId}
+          today={today}
+          defaultPeriodLength={defaultPeriodLength}
+          mode={open.mode}
+        />
       )}
       {open.kind === "backfill" && (
         <Sheet open onClose={close} title="補登">

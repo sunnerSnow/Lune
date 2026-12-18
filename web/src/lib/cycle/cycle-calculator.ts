@@ -28,6 +28,8 @@ export const RECENT_WINDOW = 6;
 export const MIN_PERSONAL_INTERVALS = 2;
 /** 使用的間隔最長與最短差超過這個天數，視為週期不規則 */
 export const IRREGULAR_SPREAD = 7;
+/** 沒填預設週期、個人紀錄也不夠時，先用這個天數估算 */
+export const FALLBACK_CYCLE_LENGTH = 30;
 
 export type IntervalIssue = "too_short" | "too_long";
 
@@ -72,6 +74,15 @@ export function periodLength(period: PeriodInput): number | null {
   return period.endDate ? inclusiveDays(period.startDate, period.endDate) : null;
 }
 
+/**
+ * 今天是否還在這次經期中、可以按「結束」：
+ * 沒有結束日，或結束日在未來（開始時依預設經期天數自動算好的預計結束日）。
+ * 結束日就是今天的不算（和當天手動按結束一樣，視為已結束）。
+ */
+export function isActivePeriod(period: Pick<PeriodInput, "startDate" | "endDate">, today: string): boolean {
+  return period.startDate <= today && (period.endDate === null || period.endDate > today);
+}
+
 export function mean(values: readonly number[]): number {
   return values.reduce((s, v) => s + v, 0) / values.length;
 }
@@ -83,7 +94,8 @@ export function sampleStdDev(values: readonly number[]): number {
   return Math.sqrt(values.reduce((s, v) => s + (v - m) ** 2, 0) / (values.length - 1));
 }
 
-export type LengthSource = "personal" | "default";
+/** default：Profile 預設值；personal：個人紀錄平均；fallback：兩者都沒有，以 30 天計 */
+export type LengthSource = "default" | "personal" | "fallback";
 
 export interface CycleStats {
   /** 所有相鄰間隔（含異常） */
@@ -94,9 +106,9 @@ export interface CycleStats {
   usedIntervals: CycleInterval[];
   /** 個人平均週期（至少 2 個有效間隔才有；四捨五入） */
   personalCycleLength: number | null;
-  /** 預測用的週期長度：個人平均 → Profile 預設 → null */
-  cycleLength: number | null;
-  cycleLengthSource: LengthSource | null;
+  /** 預測用的週期長度：Profile 預設 → 個人平均 → 30 天 */
+  cycleLength: number;
+  cycleLengthSource: LengthSource;
   /** 使用間隔的樣本標準差（天） */
   cycleStdDev: number;
   /** 使用間隔的最長－最短 > 7 天 */
@@ -105,9 +117,9 @@ export interface CycleStats {
   completedPeriodCount: number;
   /** 個人平均經期長度（最近 6 筆已結束的；四捨五入） */
   personalPeriodLength: number | null;
-  /** 預測用的經期長度：個人平均 → Profile 預設 → null */
+  /** 預測用的經期長度：Profile 預設 → 個人平均 → null */
   periodLength: number | null;
-  periodLengthSource: LengthSource | null;
+  periodLengthSource: Exclude<LengthSource, "fallback"> | null;
 }
 
 export function computeCycleStats(periods: readonly PeriodInput[], settings: CycleSettingsInput): CycleStats {
@@ -118,16 +130,16 @@ export function computeCycleStats(periods: readonly PeriodInput[], settings: Cyc
   const usedLengths = usedIntervals.map((i) => i.length);
 
   const personalCycleLength = usedIntervals.length >= MIN_PERSONAL_INTERVALS ? Math.round(mean(usedLengths)) : null;
-  const cycleLength = personalCycleLength ?? settings.defaultCycleLength ?? null;
-  const cycleLengthSource: LengthSource | null =
-    personalCycleLength !== null ? "personal" : settings.defaultCycleLength != null ? "default" : null;
+  const cycleLength = settings.defaultCycleLength ?? personalCycleLength ?? FALLBACK_CYCLE_LENGTH;
+  const cycleLengthSource: LengthSource =
+    settings.defaultCycleLength != null ? "default" : personalCycleLength !== null ? "personal" : "fallback";
 
   const completed = sorted.filter((p) => p.endDate !== null);
   const recentLengths = completed.slice(-RECENT_WINDOW).map((p) => periodLength(p) as number);
   const personalPeriodLength = recentLengths.length > 0 ? Math.round(mean(recentLengths)) : null;
-  const periodLen = personalPeriodLength ?? settings.defaultPeriodLength ?? null;
-  const periodLengthSource: LengthSource | null =
-    personalPeriodLength !== null ? "personal" : settings.defaultPeriodLength != null ? "default" : null;
+  const periodLen = settings.defaultPeriodLength ?? personalPeriodLength ?? null;
+  const periodLengthSource: CycleStats["periodLengthSource"] =
+    settings.defaultPeriodLength != null ? "default" : personalPeriodLength !== null ? "personal" : null;
 
   const irregular =
     personalCycleLength !== null && Math.max(...usedLengths) - Math.min(...usedLengths) > IRREGULAR_SPREAD;

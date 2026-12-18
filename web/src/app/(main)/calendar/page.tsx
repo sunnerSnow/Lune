@@ -8,6 +8,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { requireUser } from "@/lib/auth/session";
 import { getCurrentProfile } from "@/lib/current-profile";
 import { monthMarks } from "@/lib/cycle/calendar-marks";
+import { isActivePeriod } from "@/lib/cycle/cycle-calculator";
 import { MAX_CYCLE_DAY, computeCycleSummary } from "@/lib/cycle/cycle-predictor";
 import { addMonths, diffDays, isIsoDate, isYearMonth, monthGrid, yearMonthOf } from "@/lib/date/date-utils";
 import { getDb } from "@/lib/db/client";
@@ -50,7 +51,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const selectedLog = logs.find((l) => l.date === selected) ?? null;
   const selectedPeriod =
     periods.find((p) => p.startDate <= selected && selected <= (p.endDate ?? today)) ?? null;
-  const activePeriod = periods.find((p) => p.endDate === null) ?? null;
+  const activePeriod = periods.findLast((p) => isActivePeriod(p, today)) ?? null;
   const lastStartBefore = [...periods].reverse().find((p) => p.startDate <= selected)?.startDate ?? null;
   const dayInCycle = lastStartBefore ? diffDays(lastStartBefore, selected) + 1 : null;
   const cycleDay = dayInCycle !== null && dayInCycle <= MAX_CYCLE_DAY ? dayInCycle : null;

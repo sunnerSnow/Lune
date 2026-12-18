@@ -26,7 +26,7 @@ export interface ReminderSettings extends CycleSettingsInput {
 
 /**
  * - upcoming（預測快到了）：兩次經期之間（不是經期中、沒有超過預測區間、資料沒有過舊），
- *   今天落在「預測區間開始前 N 天」到「預測區間結束」之間。沒有預測（關閉、資料不足）就不提醒。
+ *   今天落在「預測區間開始前 N 天」到「預測區間結束」之間（用預設週期時區間就是預測的那一天）。沒有預測（關閉、資料過舊）就不提醒。
  * - inactive（很久沒記錄）：最後一次新增或修改經期／每日紀錄的日期（沒有任何紀錄就用 Profile 建立日）距今 ≥ 35 天。
  * @param lastActivity 最後一次記錄的日期（YYYY-MM-DD，台灣時間）
  * @param today 今天（YYYY-MM-DD，台灣時間）

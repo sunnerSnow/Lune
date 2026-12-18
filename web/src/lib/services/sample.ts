@@ -8,7 +8,7 @@ import type { Flow, Mood, Symptom } from "@/lib/types";
 /**
  * 本機示範用的範例資料（只給示範使用者 A，第一次建立帳號時載入）。
  * 日期相對於「台灣的今天」：第一個 Profile 有 6 次經期（最近一次 12 天前開始）與幾筆每日紀錄；
- * 第二個 Profile「媽媽」只有一次經期＋預設週期 30 天，示範用預設值估算的情況。
+ * 第二個 Profile「媽媽」只有一次經期＋預設週期 30 天，示範用預設值算出單一日期的情況。
  */
 export async function seedSampleData(db: Db, userId: string, today = dateInTimezone(new Date(), DEFAULT_TIMEZONE)) {
   await withUser(db, userId, async (tx) => {

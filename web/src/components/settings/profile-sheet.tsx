@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { AVATAR_COLOR_LABELS } from "@/lib/labels";
 import { AVATAR_COLORS, type AvatarColor, type Profile } from "@/lib/types";
 
-/** 新增／編輯 Profile：只有名稱必填；預設週期與經期天數選填（資料不足時才會用到） */
+/** 新增／編輯 Profile：只有名稱必填；預設週期與經期天數選填（有填就一律用它預測與自動算結束日） */
 export function ProfileSheet({ open, onClose, profile }: { open: boolean; onClose: () => void; profile?: Profile }) {
   const router = useRouter();
   const toast = useToast();
@@ -154,7 +154,8 @@ export function ProfileSheet({ open, onClose, profile }: { open: boolean; onClos
         </Field>
       </div>
       <p className="mt-2 text-xs leading-relaxed tracking-wide text-ink-soft">
-        紀錄還不夠時，預測會先用這裡的天數；累積 2 個以上完整週期後，改用你的實際平均。
+        有填預設週期，預測就直接用它算出下次開始的日期。沒填的話，累積 2 個以上完整週期後用你的實際平均，之前先以 30
+        天估算，並顯示可能開始的區間。有填預設經期，按「開始生理期」時會自動算好結束日。
       </p>
 
       <button

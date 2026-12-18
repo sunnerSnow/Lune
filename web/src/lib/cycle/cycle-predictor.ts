@@ -3,6 +3,7 @@ import {
   type CycleSettingsInput,
   type CycleStats,
   computeCycleStats,
+  isActivePeriod,
   type LengthSource,
   type PeriodInput,
   sortPeriods,
@@ -10,15 +11,17 @@ import {
 
 /**
  * 週期狀態與下次經期預測（純函式）。
- * 預測只是估算：一律給日期區間、標示信心，不作為避孕或醫療判斷依據。
+ * 有填預設週期：一律用它算出單一日期（不給區間）。
+ * 沒填：紀錄夠多用個人平均，否則以 30 天計，兩者都給日期區間。
+ * 預測只是估算，不作為避孕或醫療判斷依據。
  */
 
 /** 進行中的經期超過這個天數，提示「是否忘了按結束」 */
 export const OPEN_PERIOD_WARNING_DAYS = 10;
 /** 距離最近一次開始日超過這個天數，週期第幾天不顯示、也不預測（資料可能漏記） */
 export const MAX_CYCLE_DAY = 90;
-/** 用 Profile 預設週期估算時的區間半寬 */
-export const DEFAULT_SOURCE_HALF_WIDTH = 3;
+/** 沒有預設週期也沒有個人平均、以 30 天估算時的區間半寬 */
+export const FALLBACK_HALF_WIDTH = 3;
 /** 區間半寬上限 */
 export const MAX_HALF_WIDTH = 7;
 
@@ -28,11 +31,11 @@ export interface Prediction {
   source: LengthSource;
   confidence: Confidence;
   cycleLength: number;
-  /** 預測開始日前後的誤差天數 */
+  /** 預測開始日前後的誤差天數；用預設週期時為 0（單一日期） */
   halfWidth: number;
   /** 最可能的開始日：最近一次經期開始日＋週期長度 */
   startDate: string;
-  /** 可能開始的區間（startDate ± halfWidth） */
+  /** 可能開始的區間（startDate ± halfWidth）；halfWidth 為 0 時兩者都等於 startDate */
   windowStart: string;
   windowEnd: string;
   /** 預估經期天數；未知為 null（月曆只標開始區間） */
@@ -48,11 +51,11 @@ export type CycleWarning =
   | { kind: "irregular" };
 
 /** 沒有預測的原因 */
-export type PredictionUnavailable = "disabled" | "no_periods" | "insufficient_data" | "stale";
+export type PredictionUnavailable = "disabled" | "no_periods" | "stale";
 
 /**
  * - no_data：還沒有任何經期紀錄
- * - in_period：經期進行中
+ * - in_period：經期進行中（沒有結束日，或預計結束日還沒到）
  * - waiting：兩次經期之間
  * - late：已超過預測區間，且沒有進行中的經期
  * - stale：距離最近一次開始日超過 90 天（可能漏記），不預測
@@ -62,7 +65,8 @@ export type CycleStatus = "no_data" | "in_period" | "waiting" | "late" | "stale"
 export interface CycleSummary {
   today: string;
   lastPeriodStart: string | null;
-  activePeriod: { id: string; startDate: string; day: number } | null;
+  /** endDate：依預設經期天數算好的預計結束日；沒有為 null */
+  activePeriod: { id: string; startDate: string; endDate: string | null; day: number } | null;
   /** 目前週期第幾天（開始日＝第 1 天）；超過 90 天或沒有紀錄為 null */
   cycleDay: number | null;
   status: CycleStatus;
@@ -78,9 +82,10 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** 區間半寬與信心：預設值固定 ±3；個人資料依標準差，2–3 個間隔至少 ±2 */
+/** 區間半寬與信心：預設週期＝單一日期；以 30 天計固定 ±3；個人資料依標準差，2–3 個間隔至少 ±2 */
 function predictionSpread(stats: CycleStats): { halfWidth: number; confidence: Confidence } {
-  if (stats.cycleLengthSource === "default") return { halfWidth: DEFAULT_SOURCE_HALF_WIDTH, confidence: "low" };
+  if (stats.cycleLengthSource === "default") return { halfWidth: 0, confidence: "low" };
+  if (stats.cycleLengthSource === "fallback") return { halfWidth: FALLBACK_HALF_WIDTH, confidence: "low" };
   const n = stats.usedIntervals.length;
   const sdWidth = Math.ceil(stats.cycleStdDev);
   if (n >= 4) {
@@ -97,7 +102,7 @@ export function computeCycleSummary(
   const sorted = sortPeriods(periods);
   const stats = computeCycleStats(sorted, settings);
   const last = sorted.at(-1) ?? null;
-  const open = sorted.findLast((p) => p.endDate === null) ?? null;
+  const open = sorted.findLast((p) => isActivePeriod(p, today)) ?? null;
 
   const warnings: CycleWarning[] = [];
   for (const i of stats.intervals) {
@@ -113,9 +118,10 @@ export function computeCycleSummary(
   if (stats.irregular) warnings.push({ kind: "irregular" });
 
   const activePeriod = open
-    ? { id: open.id, startDate: open.startDate, day: diffDays(open.startDate, today) + 1 }
+    ? { id: open.id, startDate: open.startDate, endDate: open.endDate, day: diffDays(open.startDate, today) + 1 }
     : null;
-  if (activePeriod && activePeriod.day > OPEN_PERIOD_WARNING_DAYS) {
+  // 有預計結束日的不用提醒：到期會自動視為結束
+  if (activePeriod && activePeriod.endDate === null && activePeriod.day > OPEN_PERIOD_WARNING_DAYS) {
     warnings.push({ kind: "open_period_long", startDate: activePeriod.startDate, days: activePeriod.day });
   }
 
@@ -139,7 +145,6 @@ export function computeCycleSummary(
   let prediction: Prediction | null = null;
   let predictionUnavailable: PredictionUnavailable | null = null;
   if (!settings.predictionEnabled) predictionUnavailable = "disabled";
-  else if (stats.cycleLength === null || stats.cycleLengthSource === null) predictionUnavailable = "insufficient_data";
   else if (stale) predictionUnavailable = "stale";
   else {
     const { halfWidth, confidence } = predictionSpread(stats);

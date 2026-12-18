@@ -13,7 +13,7 @@ import {
 import { ConfirmDelete, Field, fieldErrors, FormError } from "@/components/logs/form-bits";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { formatDate, formatShortDate, localToday } from "@/lib/date/date-utils";
+import { addDays, formatDate, formatShortDate, isIsoDate, localToday } from "@/lib/date/date-utils";
 import type { Period } from "@/lib/types";
 
 export type PeriodMode =
@@ -31,6 +31,7 @@ const TITLES: Record<PeriodMode["kind"], string> = {
 
 /**
  * 經期的開始／結束／補登／編輯。
+ * 開始／補登沒填結束日：Profile 有預設經期天數時，伺服器會直接算好結束日，這裡只預告是哪一天。
  * 重疊、第二筆進行中、結束早於開始等規則由服務層與資料庫把關，這裡只顯示錯誤訊息。
  */
 export function PeriodSheet({
@@ -38,12 +39,14 @@ export function PeriodSheet({
   onClose,
   profileId,
   today,
+  defaultPeriodLength,
   mode,
 }: {
   open: boolean;
   onClose: () => void;
   profileId: string;
   today: string;
+  defaultPeriodLength: number | null;
   mode: PeriodMode;
 }) {
   const router = useRouter();
@@ -82,7 +85,9 @@ export function PeriodSheet({
       const p = res.value;
       toast.success(
         mode.kind === "start"
-          ? `已記錄 ${formatShortDate(p.startDate)} 開始`
+          ? p.endDate
+            ? `已記錄 ${formatShortDate(p.startDate)} 開始，預計 ${formatShortDate(p.endDate)} 結束`
+            : `已記錄 ${formatShortDate(p.startDate)} 開始`
           : mode.kind === "end"
             ? `已記錄 ${formatShortDate(p.endDate ?? end)} 結束`
             : "已儲存經期",
@@ -110,6 +115,13 @@ export function PeriodSheet({
   const showStart = mode.kind !== "end";
   const showEnd = mode.kind !== "start";
   const dirty = start !== initial.start || end !== initial.end || notes !== initial.notes;
+  // 開始、或補登時結束日留空：依預設經期天數算出的結束日（伺服器用同一個算法存檔）
+  const autoEnd =
+    (mode.kind === "start" || (mode.kind === "create" && !end)) && defaultPeriodLength !== null && isIsoDate(start)
+      ? addDays(start, defaultPeriodLength - 1)
+      : null;
+  // 編輯：原本存好的預計結束日可能在未來，保留它不算超過今天
+  const endMax = initial.end > today ? initial.end : today;
 
   return (
     <Sheet
@@ -134,6 +146,11 @@ export function PeriodSheet({
       {mode.kind === "end" && (
         <p className="mt-1 text-sm tracking-wider">
           這次經期從 <span className="font-en">{formatDate(mode.period.startDate)}</span> 開始
+          {mode.period.endDate && (
+            <span className="mt-1 block text-ink-soft">
+              原本預計 <span className="font-en">{formatDate(mode.period.endDate)}</span> 結束，可以改成實際結束的日期
+            </span>
+          )}
         </p>
       )}
 
@@ -159,11 +176,28 @@ export function PeriodSheet({
         </Field>
       )}
 
+      {autoEnd && defaultPeriodLength !== null && (
+        <p className="mt-3 text-sm tracking-wider" aria-live="polite">
+          預計 <span className="font-en">{formatDate(autoEnd)}</span> 結束
+          <span className="mt-0.5 block text-xs text-ink-soft">
+            {mode.kind === "create"
+              ? `結束日期留空，就依預設經期 ${defaultPeriodLength} 天自動計算；也可以自己填`
+              : `依預設經期 ${defaultPeriodLength} 天自動計算；提早結束可以再按「結束生理期」`}
+          </span>
+        </p>
+      )}
+
       {showEnd && (
         <Field
           label={mode.kind === "end" ? "結束日期" : "結束日期（選填）"}
           error={errors.endDate}
-          hint={mode.kind === "end" ? "預設今天" : "還沒結束可以留空；同時只能有一筆進行中的經期"}
+          hint={
+            mode.kind === "end"
+              ? "預設今天"
+              : mode.kind === "create" && defaultPeriodLength !== null
+                ? `留空會依預設經期 ${defaultPeriodLength} 天自動計算`
+                : "還沒結束可以留空；同時只能有一筆進行中的經期"
+          }
         >
           {({ id, describedBy, invalid }) => (
             <input
@@ -172,7 +206,7 @@ export function PeriodSheet({
               className="field-input font-en"
               value={end}
               min={(mode.kind === "end" ? mode.period.startDate : start) || undefined}
-              max={today}
+              max={endMax}
               required={mode.kind === "end"}
               aria-describedby={describedBy}
               aria-invalid={invalid}

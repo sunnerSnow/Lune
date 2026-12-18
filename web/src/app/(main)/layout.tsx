@@ -29,7 +29,7 @@ export default async function MainLayout({ children }: LayoutProps<"/">) {
   return (
     <ToastProvider>
       <TimezoneSync serverTimezone={timezone} />
-      <RecordProvider profileId={profile.id} today={today}>
+      <RecordProvider profileId={profile.id} today={today} defaultPeriodLength={profile.defaultPeriodLength}>
         {/* app-shell：globals.css 依此設定 scroll-padding，焦點不會被固定的頁首／底部導覽蓋住 */}
         <div className="app-shell relative z-[1] flex min-h-dvh w-full overflow-x-clip">
           <aside className="sticky top-0 z-40 hidden h-dvh w-64 flex-none flex-col gap-10 px-6 py-8 lg:flex">

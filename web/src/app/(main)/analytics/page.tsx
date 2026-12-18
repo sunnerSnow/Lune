@@ -52,6 +52,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
       kind: "predicted",
       gapToOlder: summary.prediction.cycleLength,
       gapIssue: false,
+      exact: summary.prediction.halfWidth === 0,
     });
   }
   newestFirst.forEach((p, i) => {
@@ -122,7 +123,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
                 {items.map((it) => (
                   <li key={it.key}>
                     {it.kind === "predicted"
-                      ? `預測下一次 ${formatShortDate(it.date)} 左右`
+                      ? `預測下一次 ${formatShortDate(it.date)}${it.exact ? "" : " 左右"}`
                       : `${formatShortDate(it.date)} 開始，${it.length ? `${it.length} 天` : "進行中"}`}
                     {it.gapToOlder !== null ? `，與前一次相隔 ${it.gapToOlder} 天` : ""}
                   </li>

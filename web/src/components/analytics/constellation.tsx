@@ -13,6 +13,8 @@ export interface ConstellationItem {
   gapToOlder: number | null;
   /** 週期天數異常（未列入平均） */
   gapIssue: boolean;
+  /** 預測用的是預設週期（單一日期），天數前不加「約」 */
+  exact?: boolean;
 }
 
 const ROW = 64;
@@ -78,7 +80,7 @@ export function Constellation({ items }: { items: ConstellationItem[] }) {
                 )}
                 style={{ left: (p.x + pts[i + 1].x) / 2, top: (p.y + pts[i + 1].y) / 2 }}
               >
-                {p.it.kind === "predicted" ? "約 " : ""}
+                {p.it.kind === "predicted" && !p.it.exact ? "約 " : ""}
                 {p.it.gapToOlder} 天{p.it.gapIssue ? "＊" : ""}
               </span>
             )}
