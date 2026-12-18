@@ -107,7 +107,7 @@ describe("經期", () => {
     // 預計結束日之前不能再開始一筆
     await rejectsWith(startPeriod(db, a.userId, a.profileId, { startDate: today }, today), "period_conflict");
 
-    // 編輯時保留原本的預計結束日可以；改成別的未來日期不行
+    // 預計結束日（還沒到）可以保留，也可以延後或提早；長度上限照舊
     const edited = await updatePeriod(
       db,
       a.userId,
@@ -116,10 +116,22 @@ describe("經期", () => {
       today,
     );
     expect(edited).toMatchObject({ endDate: addDays(today, 4), notes: "備註" });
+    expect(
+      await updatePeriod(db, a.userId, started.id, { startDate: today, endDate: addDays(today, 6) }, today),
+    ).toMatchObject({ endDate: addDays(today, 6) });
+    expect(
+      await updatePeriod(db, a.userId, started.id, { startDate: today, endDate: addDays(today, 2) }, today),
+    ).toMatchObject({ endDate: addDays(today, 2) });
     await rejectsWith(
-      updatePeriod(db, a.userId, started.id, { startDate: today, endDate: addDays(today, 6) }, today),
+      updatePeriod(db, a.userId, started.id, { startDate: today, endDate: addDays(today, 60) }, today),
       "validation_failed",
     );
+
+    // 改預設經期天數：還沒到的預計結束日跟著重算
+    await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 7 }, today);
+    expect((await listPeriods(db, a.userId, a.profileId))[0].endDate).toBe(addDays(today, 6));
+    await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 5 }, today);
+    expect((await listPeriods(db, a.userId, a.profileId))[0].endDate).toBe(addDays(today, 4));
 
     // 提早結束：結束日仍不可晚於今天
     await rejectsWith(endPeriod(db, a.userId, a.profileId, { endDate: addDays(today, 1) }, today), "validation_failed");
@@ -142,8 +154,23 @@ describe("經期", () => {
     const filled = await createPeriod(db, a.userId, a.profileId, { startDate: ago(20), endDate: ago(18) }, today);
     expect(filled.endDate).toBe(ago(18));
 
-    // 自動算的結束日和既有紀錄重疊一樣會被擋
-    await rejectsWith(createPeriod(db, a.userId, a.profileId, { startDate: ago(23) }, today), "period_conflict");
+    // 自動算的結束日和既有紀錄重疊一樣會被擋，訊息說明結束日是自動算的
+    const auto = await rejectsWith(
+      createPeriod(db, a.userId, a.profileId, { startDate: ago(23) }, today),
+      "period_conflict",
+    );
+    expect(auto.message).toContain("依預設經期 5 天自動算到");
+    expect(auto.message).toContain("可以自己填結束日期");
+    // 已經結束的紀錄：結束日仍不能改到未來
+    await rejectsWith(
+      updatePeriod(db, a.userId, filled.id, { startDate: ago(20), endDate: addDays(today, 1) }, today),
+      "validation_failed",
+    );
+    // 改預設經期天數不會動到已經結束的紀錄
+    await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 5, displayName: "alice" }, today);
+    await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 6 }, today);
+    expect((await listPeriods(db, a.userId, a.profileId)).map((p) => p.endDate)).toEqual([ago(36), ago(18)]);
+    await updateProfile(db, a.userId, a.profileId, { defaultPeriodLength: 5 }, today);
     await rejectsWith(
       createPeriod(db, a.userId, a.profileId, { startDate: ago(1), endDate: addDays(today, 2) }, today),
       "validation_failed",

@@ -3,7 +3,7 @@ import {
   type CycleSettingsInput,
   type CycleStats,
   computeCycleStats,
-  isActivePeriod,
+  isInPeriod,
   type LengthSource,
   type PeriodInput,
   sortPeriods,
@@ -55,7 +55,7 @@ export type PredictionUnavailable = "disabled" | "no_periods" | "stale";
 
 /**
  * - no_data：還沒有任何經期紀錄
- * - in_period：經期進行中（沒有結束日，或預計結束日還沒到）
+ * - in_period：今天是經期的其中一天（含結束日當天）
  * - waiting：兩次經期之間
  * - late：已超過預測區間，且沒有進行中的經期
  * - stale：距離最近一次開始日超過 90 天（可能漏記），不預測
@@ -65,7 +65,7 @@ export type CycleStatus = "no_data" | "in_period" | "waiting" | "late" | "stale"
 export interface CycleSummary {
   today: string;
   lastPeriodStart: string | null;
-  /** endDate：依預設經期天數算好的預計結束日；沒有為 null */
+  /** 涵蓋今天的經期。endDate：結束日（今天）或預計結束日（未來）；沒有為 null */
   activePeriod: { id: string; startDate: string; endDate: string | null; day: number } | null;
   /** 目前週期第幾天（開始日＝第 1 天）；超過 90 天或沒有紀錄為 null */
   cycleDay: number | null;
@@ -100,9 +100,9 @@ export function computeCycleSummary(
   today: string,
 ): CycleSummary {
   const sorted = sortPeriods(periods);
-  const stats = computeCycleStats(sorted, settings);
+  const stats = computeCycleStats(sorted, settings, today);
   const last = sorted.at(-1) ?? null;
-  const open = sorted.findLast((p) => isActivePeriod(p, today)) ?? null;
+  const open = sorted.findLast((p) => isInPeriod(p, today)) ?? null;
 
   const warnings: CycleWarning[] = [];
   for (const i of stats.intervals) {

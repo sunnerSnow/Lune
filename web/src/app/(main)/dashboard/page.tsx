@@ -6,7 +6,7 @@ import { QuickActions } from "@/components/dashboard/quick-actions";
 import { Icon } from "@/components/ui/icon";
 import { requireUser } from "@/lib/auth/session";
 import { getCurrentProfile } from "@/lib/current-profile";
-import { isActivePeriod } from "@/lib/cycle/cycle-calculator";
+import { isActivePeriod, isInPeriod } from "@/lib/cycle/cycle-calculator";
 import { computeCycleSummary } from "@/lib/cycle/cycle-predictor";
 import { addDays, formatShortDate } from "@/lib/date/date-utils";
 import { getDb } from "@/lib/db/client";
@@ -28,7 +28,8 @@ export default async function DashboardPage() {
     listDailyLogs(db, user.id, profile.id, addDays(today, -30), today),
   ]);
   const summary = computeCycleSummary(periods, profile, today);
-  const activePeriod = periods.findLast((p) => isActivePeriod(p, today)) ?? null;
+  const todayPeriod = periods.findLast((p) => isInPeriod(p, today)) ?? null;
+  const activePeriod = todayPeriod && isActivePeriod(todayPeriod, today) ? todayPeriod : null;
   const lastPeriod = periods.at(-1) ?? null;
   const todayLog = logs.find((l) => l.date === today) ?? null;
   const recent = [...logs].reverse().slice(0, 3);
@@ -41,7 +42,7 @@ export default async function DashboardPage() {
       </div>
 
       <div className="flex flex-col gap-6 lg:pt-16">
-        <QuickActions activePeriod={activePeriod} today={today} todayLog={todayLog} />
+        <QuickActions activePeriod={activePeriod} todayPeriod={todayPeriod} today={today} todayLog={todayLog} />
         <Notices warnings={summary.warnings} />
 
         <section aria-labelledby="recent-title">

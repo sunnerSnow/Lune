@@ -16,8 +16,9 @@ export async function GET(request: Request): Promise<Response> {
     return new Response("不支援的匯出種類", { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   const data = await exportUserData(await getDb(), user.id);
-  const body = kind === "periods" ? periodsCsv(data.profiles) : dailyLogsCsv(data.profiles);
-  const filename = `lune-${kind}-${await getToday()}.csv`;
+  const today = await getToday();
+  const body = kind === "periods" ? periodsCsv(data.profiles, today) : dailyLogsCsv(data.profiles);
+  const filename = `lune-${kind}-${today}.csv`;
   return new Response(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

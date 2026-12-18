@@ -15,7 +15,7 @@ import { warningText } from "@/components/dashboard/notices";
 import { PageTitle } from "@/components/ui/page-title";
 import { requireUser } from "@/lib/auth/session";
 import { getCurrentProfile } from "@/lib/current-profile";
-import { computeAnalytics, MAX_VALID_CYCLE, MIN_VALID_CYCLE } from "@/lib/cycle/cycle-calculator";
+import { computeAnalytics, isCompletedPeriod, MAX_VALID_CYCLE, MIN_VALID_CYCLE } from "@/lib/cycle/cycle-calculator";
 import { computeCycleSummary } from "@/lib/cycle/cycle-predictor";
 import { diffDays, formatShortDate, inclusiveDays } from "@/lib/date/date-utils";
 import { getDb } from "@/lib/db/client";
@@ -39,7 +39,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
     listPeriods(db, user.id, profile.id),
     listDailyLogs(db, user.id, profile.id, from, today),
   ]);
-  const analytics = computeAnalytics(periods);
+  const analytics = computeAnalytics(periods, today);
   const summary = computeCycleSummary(periods, profile, today);
 
   const newestFirst = [...periods].reverse().slice(0, SHOWN);
@@ -57,12 +57,14 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
   }
   newestFirst.forEach((p, i) => {
     const older = newestFirst[i + 1];
+    // 預計結束日還沒到的仍算進行中，不顯示成完整天數
+    const done = p.endDate !== null && isCompletedPeriod(p, today);
     const gap = older ? diffDays(older.startDate, p.startDate) : null;
     items.push({
       key: p.id,
       date: p.startDate,
-      length: p.endDate ? inclusiveDays(p.startDate, p.endDate) : null,
-      kind: p.endDate ? "done" : "ongoing",
+      length: done ? inclusiveDays(p.startDate, p.endDate as string) : null,
+      kind: done ? "done" : "ongoing",
       gapToOlder: gap,
       gapIssue: gap !== null && (gap < MIN_VALID_CYCLE || gap > MAX_VALID_CYCLE),
     });

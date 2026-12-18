@@ -1,7 +1,8 @@
-import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull, sql } from "drizzle-orm";
+import { addDays } from "@/lib/date/date-utils";
 import { users } from "@/lib/db/auth-schema";
 import type { Db } from "@/lib/db/local";
-import { profiles } from "@/lib/db/schema";
+import { periods, profiles } from "@/lib/db/schema";
 import { isUuid, type Tx, withService, withUser } from "@/lib/db/with-user";
 import { AppError, issuesFromZod, validationFailed } from "@/lib/errors";
 import { requireProfile } from "@/lib/services/access";
@@ -97,7 +98,17 @@ export async function createProfile(db: Db, userId: string, input: unknown): Pro
   });
 }
 
-export async function updateProfile(db: Db, userId: string, profileId: unknown, input: unknown): Promise<Profile> {
+/**
+ * today（使用者的今天）：有傳而且預設經期天數改了，還沒到的預計結束日會依新的天數重算
+ * （只有結束日在未來的那一筆；已經結束的紀錄不動）。
+ */
+export async function updateProfile(
+  db: Db,
+  userId: string,
+  profileId: unknown,
+  input: unknown,
+  today?: string,
+): Promise<Profile> {
   const parsed = profileUpdateSchema.safeParse(input);
   if (!parsed.success) throw validationFailed(issuesFromZod(parsed.error));
   const v = parsed.data;
@@ -116,6 +127,19 @@ export async function updateProfile(db: Db, userId: string, profileId: unknown, 
       })
       .where(and(eq(profiles.id, current.id), eq(profiles.userId, userId)))
       .returning();
+    const days = v.defaultPeriodLength;
+    if (today !== undefined && typeof days === "number" && days !== current.defaultPeriodLength) {
+      const planned = await tx
+        .select()
+        .from(periods)
+        .where(and(eq(periods.userId, userId), eq(periods.profileId, current.id), gt(periods.endDate, today)));
+      for (const p of planned) {
+        await tx
+          .update(periods)
+          .set({ endDate: addDays(p.startDate, days - 1) })
+          .where(and(eq(periods.id, p.id), eq(periods.userId, userId)));
+      }
+    }
     return toProfile(row);
   });
 }

@@ -18,6 +18,7 @@ import { createPeriod, deletePeriod, endPeriod, startPeriod, updatePeriod } from
 import { createProfile, resolveCurrentProfile, setProfileArchived, updateProfile } from "@/lib/services/profiles";
 import { findPushSubscription, removePushSubscription, savePushSubscription } from "@/lib/services/push-subscriptions";
 import { clientIp, consumeRateLimit } from "@/lib/services/rate-limit";
+import { getToday } from "@/lib/today";
 import type { DailyLog, Period, Profile } from "@/lib/types";
 import {
   type Credentials,
@@ -79,7 +80,7 @@ export async function createProfileAction(input: unknown): Promise<ActionResult<
 }
 
 export async function updateProfileAction(profileId: string, input: unknown): Promise<ActionResult<Profile>> {
-  return run(async (userId) => updateProfile(await getDb(), userId, profileId, input));
+  return run(async (userId) => updateProfile(await getDb(), userId, profileId, input, await getToday()));
 }
 
 export async function setProfileArchivedAction(profileId: string, archived: boolean): Promise<ActionResult<Profile>> {

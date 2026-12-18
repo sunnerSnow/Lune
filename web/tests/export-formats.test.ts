@@ -51,6 +51,9 @@ describe("CSV 匯出", () => {
     expect(periods.startsWith("﻿Profile,開始日期,結束日期,天數,備註\r\n")).toBe(true);
     expect(periods).toContain("'=媽媽,2026-10-01,2026-10-05,5,\"有點痛, 但還好\"\r\n");
     expect(periods).toContain("'=媽媽,2026-10-29,,進行中,\r\n");
+    // 有傳今天：預計結束日還沒到的不寫成完整天數
+    expect(periodsCsv([p], "2026-10-03")).toContain("'=媽媽,2026-10-01,2026-10-05,進行中（預計結束日）,");
+    expect(periodsCsv([p], "2026-10-05")).toContain("'=媽媽,2026-10-01,2026-10-05,5,");
     const logs = dailyLogsCsv([p]);
     expect(logs).toContain("'=媽媽,2026-10-02,大量,經痛、疲勞,低落,\r\n");
   });

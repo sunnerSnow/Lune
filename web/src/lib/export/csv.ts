@@ -23,13 +23,20 @@ function csv(header: string[], rows: string[][]): string {
 
 type ProfileWithRecords = Profile & { periods: Period[]; dailyLogs: DailyLog[] };
 
-export function periodsCsv(profiles: readonly ProfileWithRecords[]): string {
+/** today：有傳的話，預計結束日還沒到的經期天數欄寫「進行中」而不是完整天數 */
+export function periodsCsv(profiles: readonly ProfileWithRecords[], today?: string): string {
   const rows = profiles.flatMap((p) =>
     p.periods.map((x) => [
       csvCell(p.displayName, { userInput: true }),
       csvCell(x.startDate),
       csvCell(x.endDate),
-      csvCell(x.endDate ? inclusiveDays(x.startDate, x.endDate) : "進行中"),
+      csvCell(
+        x.endDate === null
+          ? "進行中"
+          : today !== undefined && x.endDate > today
+            ? "進行中（預計結束日）"
+            : inclusiveDays(x.startDate, x.endDate),
+      ),
       csvCell(x.notes, { userInput: true }),
     ]),
   );

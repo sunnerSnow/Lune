@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, isNull, lte, or } from "drizzle-orm";
 import { conflictMessage, findPeriodConflict } from "@/lib/cycle/period-rules";
-import { addDays, diffDays } from "@/lib/date/date-utils";
+import { addDays, diffDays, formatShortDate } from "@/lib/date/date-utils";
 import type { Db } from "@/lib/db/local";
 import { isExclusionViolation, isUniqueViolation } from "@/lib/db/pg-errors";
 import { periods } from "@/lib/db/schema";
@@ -39,17 +39,20 @@ async function profilePeriods(tx: Tx, userId: string, profileId: string) {
     .orderBy(asc(periods.startDate));
 }
 
-/** 檢查新的日期範圍不和其他紀錄衝突 */
+/**
+ * 檢查新的日期範圍不和其他紀錄衝突。
+ * autoEndNote：結束日是系統依預設經期天數算的時候，補一句說明（使用者沒填那個日期，要告訴他怎麼改）。
+ */
 async function assertNoConflict(
   tx: Tx,
   userId: string,
   profileId: string,
   candidate: { startDate: string; endDate: string | null },
-  excludeId?: string,
+  { excludeId, autoEndNote }: { excludeId?: string; autoEndNote?: string } = {},
 ): Promise<void> {
   const existing = await profilePeriods(tx, userId, profileId);
   const hit = findPeriodConflict(existing, candidate, excludeId);
-  if (hit) throw conflict(conflictMessage(hit));
+  if (hit) throw conflict(conflictMessage(hit) + (autoEndNote ?? ""));
 }
 
 /** 資料庫層的衝突（同時送出的請求）轉成使用者看得懂的訊息 */
@@ -94,7 +97,17 @@ export async function startPeriod(
     withUser(db, userId, async (tx) => {
       const profile = await requireProfile(tx, userId, profileId, { writable: true });
       const endDate = autoEndDate(startDate, profile.defaultPeriodLength);
-      await assertNoConflict(tx, userId, profile.id, { startDate, endDate });
+      await assertNoConflict(
+        tx,
+        userId,
+        profile.id,
+        { startDate, endDate },
+        {
+          autoEndNote: endDate
+            ? `（結束日依預設經期 ${profile.defaultPeriodLength} 天自動算到 ${formatShortDate(endDate)}；要用別的結束日請改用「補登」）`
+            : undefined,
+        },
+      );
       const [row] = await tx
         .insert(periods)
         .values({ userId, profileId: profile.id, startDate, endDate, notes })
@@ -169,7 +182,18 @@ export async function createPeriod(
     withUser(db, userId, async (tx) => {
       const profile = await requireProfile(tx, userId, profileId, { writable: true });
       const endDate = v.endDate ?? autoEndDate(v.startDate, profile.defaultPeriodLength);
-      await assertNoConflict(tx, userId, profile.id, { startDate: v.startDate, endDate });
+      await assertNoConflict(
+        tx,
+        userId,
+        profile.id,
+        { startDate: v.startDate, endDate },
+        {
+          autoEndNote:
+            v.endDate === null && endDate
+              ? `（結束日留空，依預設經期 ${profile.defaultPeriodLength} 天自動算到 ${formatShortDate(endDate)}；可以自己填結束日期）`
+              : undefined,
+        },
+      );
       const [row] = await tx
         .insert(periods)
         .values({ userId, profileId: profile.id, startDate: v.startDate, endDate, notes: v.notes })
@@ -190,7 +214,10 @@ async function requirePeriod(tx: Tx, userId: string, periodId: unknown) {
   return row;
 }
 
-/** 編輯一次經期的日期與備註。結束日不能晚於今天，除非是原本就存好的預計結束日（沒有改動） */
+/**
+ * 編輯一次經期的日期與備註。結束日原則上不能晚於今天；
+ * 原本就是預計結束日（還沒到）的那一筆可以調整成別的未來日期（提早或延後），長度上限照舊。
+ */
 export async function updatePeriod(
   db: Db,
   userId: string,
@@ -206,9 +233,10 @@ export async function updatePeriod(
   return translateDbConflict(() =>
     withUser(db, userId, async (tx) => {
       const current = await requirePeriod(tx, userId, periodId);
-      if (v.endDate !== null && v.endDate > day && v.endDate !== current.endDate) throw futureDate("endDate");
+      const planned = current.endDate !== null && current.endDate > day;
+      if (v.endDate !== null && v.endDate > day && !planned) throw futureDate("endDate");
       await requireProfile(tx, userId, current.profileId, { writable: true });
-      await assertNoConflict(tx, userId, current.profileId, v, current.id);
+      await assertNoConflict(tx, userId, current.profileId, v, { excludeId: current.id });
       const [row] = await tx
         .update(periods)
         .set({ startDate: v.startDate, endDate: v.endDate, notes: v.notes })

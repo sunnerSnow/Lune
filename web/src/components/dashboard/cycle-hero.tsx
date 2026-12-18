@@ -88,7 +88,11 @@ export function CycleHero({
         <p className="absolute top-[352px] right-0 w-[220px] text-right text-xs tracking-[0.08em]">
           {summary.activePeriod
             ? `這次從 ${formatShortDate(summary.activePeriod.startDate)} 開始${
-                summary.activePeriod.endDate ? ` · 預計 ${formatShortDate(summary.activePeriod.endDate)} 結束` : ""
+                summary.activePeriod.endDate === null
+                  ? ""
+                  : summary.activePeriod.endDate === today
+                    ? " · 今天結束"
+                    : ` · 預計 ${formatShortDate(summary.activePeriod.endDate)} 結束`
               }`
             : lastPeriod
               ? `上次 ${lastPeriod.endDate ? formatDateRange(lastPeriod.startDate, lastPeriod.endDate) : formatShortDate(lastPeriod.startDate)}${

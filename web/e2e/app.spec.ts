@@ -183,7 +183,9 @@ test.describe("全新帳號", () => {
     await page.getByRole("button", { name: "結束生理期" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "結束", exact: true }).click();
     await expectToast(page, "結束");
-    await expect(page.getByRole("button", { name: "開始生理期" })).toBeVisible();
+    // 今天是結束日：仍是經期第 1 天，按鈕換成編輯（再開始一筆只會重疊）
+    await expect(page.getByRole("button", { name: "編輯生理期" })).toBeVisible();
+    await expect(page.getByText("經期第 1 天")).toBeVisible();
   });
 
   test("有預設週期與經期：開始時自動算好結束日，預測是單一日期，可提早結束", async ({ page }) => {
@@ -212,7 +214,7 @@ test.describe("全新帳號", () => {
     await expect(page.getByRole("dialog").getByText(/原本預計/)).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "結束", exact: true }).click();
     await expectToast(page, "結束");
-    await expect(page.getByRole("button", { name: "開始生理期" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "編輯生理期" })).toBeVisible();
   });
 
   test("從日曆補登上個月的經期；與它重疊的補登會被擋下", async ({ page }) => {

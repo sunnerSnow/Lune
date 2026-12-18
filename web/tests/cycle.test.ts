@@ -5,6 +5,8 @@ import {
   computeCycleStats,
   cycleIntervals,
   isActivePeriod,
+  isCompletedPeriod,
+  isInPeriod,
   type CycleSettingsInput,
   type PeriodInput,
   periodLength,
@@ -236,9 +238,11 @@ describe("週期摘要與預測", () => {
     expect(long.warnings).toContainEqual({ kind: "open_period_long", startDate: start, days: 12 });
   });
 
-  it("有預計結束日（依預設經期自動算的）：到結束日前一天都算進行中，結束日當天起視為已結束", () => {
+  it("有結束日的經期：結束日當天仍是經期中（但不能再按結束），隔天才是兩次經期之間", () => {
     const list = [period("2026-10-01"), period("2026-11-01", "2026-11-05")];
-    expect(isActivePeriod(list[1], "2026-10-31")).toBe(false);
+    expect(isInPeriod(list[1], "2026-10-31")).toBe(false);
+    expect(isInPeriod(list[1], "2026-11-05")).toBe(true);
+    expect(isInPeriod(list[1], "2026-11-06")).toBe(false);
     expect(isActivePeriod(list[1], "2026-11-04")).toBe(true);
     expect(isActivePeriod(list[1], "2026-11-05")).toBe(false);
 
@@ -246,12 +250,36 @@ describe("週期摘要與預測", () => {
     expect(during.status).toBe("in_period");
     expect(during.activePeriod).toEqual({ id: list[1].id, startDate: "2026-11-01", endDate: "2026-11-05", day: 3 });
     expect(computeCycleSummary(list, NO_DEFAULTS, "2026-11-05")).toMatchObject({
+      status: "in_period",
+      activePeriod: { day: 5, endDate: "2026-11-05" },
+    });
+    expect(computeCycleSummary(list, NO_DEFAULTS, "2026-11-06")).toMatchObject({
       status: "waiting",
       activePeriod: null,
-      cycleDay: 5,
+      cycleDay: 6,
     });
+  });
 
-    // 預計結束日很遠也不提醒「是否忘了結束」
+  it("預計結束日還沒到的經期不算已結束：不列入平均經期，到了才算", () => {
+    const list = [period("2026-10-01", "2026-10-03"), period("2026-11-01", "2026-11-07")];
+    expect(isCompletedPeriod(list[1], "2026-11-03")).toBe(false);
+    expect(isCompletedPeriod(list[1], "2026-11-07")).toBe(true);
+    expect(isCompletedPeriod(list[1])).toBe(true);
+    expect(isCompletedPeriod(period("2026-11-01", null), "2026-11-03")).toBe(false);
+
+    expect(computeCycleStats(list, NO_DEFAULTS, "2026-11-03")).toMatchObject({
+      completedPeriodCount: 1,
+      personalPeriodLength: 3,
+    });
+    expect(computeCycleStats(list, NO_DEFAULTS, "2026-11-07")).toMatchObject({
+      completedPeriodCount: 2,
+      personalPeriodLength: 5,
+    });
+    expect(computeAnalytics(list, "2026-11-03").averagePeriodLength).toBe(3);
+    expect(computeCycleSummary(list, NO_DEFAULTS, "2026-11-03").stats.personalPeriodLength).toBe(3);
+  });
+
+  it("預計結束日很遠也不提醒「是否忘了結束」", () => {
     const long = computeCycleSummary([period("2026-11-01", "2026-11-14")], NO_DEFAULTS, "2026-11-12");
     expect(long.status).toBe("in_period");
     expect(long.warnings.some((w) => w.kind === "open_period_long")).toBe(false);

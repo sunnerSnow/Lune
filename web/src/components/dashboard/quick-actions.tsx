@@ -6,14 +6,19 @@ import type { DailyLog, Period } from "@/lib/types";
 
 /**
  * 快速紀錄：三個互相交疊的手繪橢圓（開始或結束／記錄今天／補登）。
- * 經期進行中時，「開始生理期」換成「結束生理期」。
+ * 經期進行中時，「開始生理期」換成「結束生理期」；今天就是結束日時換成「編輯生理期」
+ * （今天已經在經期裡，再開始一筆只會重疊）。
  */
 export function QuickActions({
   activePeriod,
+  todayPeriod,
   today,
   todayLog,
 }: {
+  /** 還能按結束的經期（沒有結束日，或預計結束日還沒到） */
   activePeriod: Period | null;
+  /** 涵蓋今天的經期（含今天就是結束日的） */
+  todayPeriod: Period | null;
   today: string;
   todayLog: DailyLog | null;
 }) {
@@ -23,12 +28,18 @@ export function QuickActions({
       <button
         type="button"
         onClick={() =>
-          activePeriod ? record.openPeriod({ kind: "end", period: activePeriod }) : record.openPeriod({ kind: "start" })
+          record.openPeriod(
+            activePeriod
+              ? { kind: "end", period: activePeriod }
+              : todayPeriod
+                ? { kind: "edit", period: todayPeriod }
+                : { kind: "start" },
+          )
         }
         className="oval absolute top-1.5 left-0 h-[104px] w-[170px] text-[15px]"
       >
-        <Icon name={activePeriod ? "stop" : "plus"} />
-        {activePeriod ? "結束生理期" : "開始生理期"}
+        <Icon name={activePeriod ? "stop" : todayPeriod ? "edit" : "plus"} />
+        {activePeriod ? "結束生理期" : todayPeriod ? "編輯生理期" : "開始生理期"}
       </button>
       <button
         type="button"

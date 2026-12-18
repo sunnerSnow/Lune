@@ -120,8 +120,9 @@ export function PeriodSheet({
     (mode.kind === "start" || (mode.kind === "create" && !end)) && defaultPeriodLength !== null && isIsoDate(start)
       ? addDays(start, defaultPeriodLength - 1)
       : null;
-  // 編輯：原本存好的預計結束日可能在未來，保留它不算超過今天
-  const endMax = initial.end > today ? initial.end : today;
+  // 編輯：原本就是預計結束日（還沒到）的可以調整成別的未來日期，其餘不能晚於今天
+  const plannedEnd = mode.kind === "edit" && initial.end > today;
+  const endMax = plannedEnd ? undefined : today;
 
   return (
     <Sheet
@@ -194,9 +195,11 @@ export function PeriodSheet({
           hint={
             mode.kind === "end"
               ? "預設今天"
-              : mode.kind === "create" && defaultPeriodLength !== null
-                ? `留空會依預設經期 ${defaultPeriodLength} 天自動計算`
-                : "還沒結束可以留空；同時只能有一筆進行中的經期"
+              : plannedEnd
+                ? "這是預計結束日，可以提早或延後；留空＝進行中"
+                : mode.kind === "create" && defaultPeriodLength !== null
+                  ? `留空會依預設經期 ${defaultPeriodLength} 天自動計算`
+                  : "還沒結束可以留空；同時只能有一筆進行中的經期"
           }
         >
           {({ id, describedBy, invalid }) => (
