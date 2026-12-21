@@ -2,10 +2,12 @@ import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
 /**
- * 不用登入就能看的頁面：隱私權政策、使用條款要在註冊前就讀得到；
+ * 不用登入就能看的頁面：首頁（未登入時是對外介紹頁，已登入由頁面自己導向 /dashboard）；
+ * 隱私權政策、使用條款要在註冊前就讀得到；
  * 忘記密碼、重設密碼、驗證 Email 是從信裡的連結進來，那時通常沒有登入。
  */
 const PUBLIC_PATHS = new Set([
+  "/",
   "/login",
   "/privacy",
   "/terms",
@@ -31,9 +33,9 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-// 靜態資源、favicon 與 service worker（sw.js：瀏覽器背景更新時不一定帶 cookie）不需要登入
+// 靜態資源（含介紹頁的影片）、favicon 與 service worker（sw.js：瀏覽器背景更新時不一定帶 cookie）不需要登入
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw\\.js$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw\\.js$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|mp4)$).*)",
   ],
 };

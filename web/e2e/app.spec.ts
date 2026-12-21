@@ -38,6 +38,44 @@ test.describe("未登入", () => {
     expect(await ok.json()).toMatchObject({ today: todayInTaipei() });
   });
 
+  test("首頁：未登入看到介紹頁，可以前往登入與條款；影片不用登入就拿得到；登入後直接進自己的首頁 @desktop", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { level: 1, name: "輕輕記下，慢慢看懂自己" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "你的資料只屬於你" })).toBeAttached();
+    await expect(page.getByRole("img", { name: /^Luné 首頁/ })).toBeVisible();
+
+    // 靜態資源不經過登入檢查
+    const film = await request.get("/landing/lune-intro.mp4", { maxRedirects: 0 });
+    expect(film.status()).toBe(200);
+    expect(film.headers()["content-type"]).toContain("video/mp4");
+
+    await page.getByRole("contentinfo").getByRole("link", { name: "隱私權政策" }).click();
+    await expect(page.getByRole("heading", { name: "隱私權政策" })).toBeVisible();
+
+    await page.goto("/");
+    await page.getByRole("banner").getByRole("link", { name: "開始記錄" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+
+    await page.getByRole("button", { name: /以示範使用者 A登入/ }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test("首頁：系統要求減少動態效果時是完整的靜態版 @desktop", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "輕輕記下，慢慢看懂自己" })).toBeVisible();
+    await expect(page.locator(".landing")).not.toHaveAttribute("data-motion");
+    await expect(page.locator("html")).not.toHaveClass(/lenis/);
+    // 每個步驟自己帶截圖（不依賴捲動切換畫面）
+    await expect(page.getByRole("img", { name: "經血量選了「普通」。" })).toBeVisible();
+  });
+
   test("忘記密碼不透露帳號是否存在；重設密碼與驗證 Email 的連結無效時會說明", async ({ page }) => {
     await page.goto("/login");
     await page.getByRole("link", { name: "忘記密碼？" }).click();
